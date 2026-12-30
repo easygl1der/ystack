@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "skill": "create-verification-skill",
+  "upstream": "poteto/pstack",
+  "pack": "core-shortcuts",
+  "frontmatter": {
+    "name": "create-verification-skill",
+    "description": "Generate repo-local .ystack/verify-<app>/ suites with covers/synced_commit drift anchors, real integration/E2E checks, and differential oracles."
+  },
+  "stripFrontmatterKeys": ["disable-model-invocation"],
+  "maxFrontmatterBytes": 300,
+  "disableNetworkAutoDownload": true,
+  "bodyFallback": "# create-verification-skill\n\nScaffold deterministic repo-local verification under `.ystack/verify-<app>/` anchored with `covers` and `synced_commit` so verification never drifts from code.\n"
+}

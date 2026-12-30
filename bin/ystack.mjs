@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -7,6 +8,8 @@ import { runDoctor } from '../adapters/check-budget.mjs';
 import { syncSkills } from '../adapters/project-symlinks.mjs';
 import { emitHooks } from '../adapters/hooks-emit.mjs';
 import { vetDirectory } from '../adapters/vet-upstream.mjs';
+import { setupFixtures } from '../evals/setup-fixtures.mjs';
+import { scoreWorkspace } from '../evals/score-probes.mjs';
 import {
   DEFAULT_SENSITIVE_PATHS,
   computeLane,
@@ -21,6 +24,7 @@ const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 const BOOLEAN_FLAGS = new Set(['force', 'strict', 'dry-run', 'json', 'help']);
+const VALUE_FLAGS = new Set(['dir', 'profile', 'targets', 'dest', 'out', 'as-of']);
 
 function parseBoolValue(val) {
   if (typeof val === 'boolean') return val;
@@ -29,6 +33,13 @@ function parseBoolValue(val) {
   if (s === 'false' || s === '0' || s === 'no' || s === 'off' || s === '') return false;
   if (s === 'true' || s === '1' || s === 'yes' || s === 'on') return true;
   throw new Error(`Invalid boolean value "${val}"`);
+}
+
+function validateStringFlagValue(key, rawVal) {
+  if (rawVal === undefined || rawVal === null || typeof rawVal !== 'string' || !rawVal.trim()) {
+    throw new Error(`Option "--${key}" requires a non-empty value`);
+  }
+  return rawVal;
 }
 
 export function parseArgs(argv) {
@@ -44,7 +55,13 @@ export function parseArgs(argv) {
       if (eqIdx !== -1) {
         const key = token.slice(2, eqIdx);
         const rawVal = token.slice(eqIdx + 1);
-        args[key] = BOOLEAN_FLAGS.has(key) ? parseBoolValue(rawVal) : rawVal;
+        if (BOOLEAN_FLAGS.has(key)) {
+          args[key] = parseBoolValue(rawVal);
+        } else if (VALUE_FLAGS.has(key)) {
+          args[key] = validateStringFlagValue(key, rawVal);
+        } else {
+          args[key] = rawVal;
+        }
         continue;
       }
       const key = token.slice(2);
@@ -56,6 +73,12 @@ export function parseArgs(argv) {
         } else {
           args[key] = true;
         }
+      } else if (VALUE_FLAGS.has(key)) {
+        if (next === undefined || next.startsWith('--')) {
+          throw new Error(`Option "--${key}" requires a non-empty value`);
+        }
+        args[key] = validateStringFlagValue(key, next);
+        i += 1;
       } else if (next !== undefined && !next.startsWith('--')) {
         args[key] = next;
         i += 1;
@@ -70,16 +93,18 @@ export function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`ystack v0.2.0 — Orca-native multi-harness personal multi-agent OS
+  console.log(`ystack v1.0.0 — Elemental, Orca-native multi-harness personal multi-agent OS
 
 Usage:
-  ystack init   [--profile cli|web|mobile] [--dir <path>]
+  ystack init   [--profile elemental|cli|web|mobile|full] [--dir <path>]
   ystack status [--dir <path>] [--json]
-  ystack sync   [--profile cli|web|mobile|full] [--dry-run] [--targets antigravity,claude,codex,cursor] [--dest <dir>]
+  ystack sync   [--profile elemental|cli|web|mobile|full] [--dry-run] [--targets antigravity,claude,codex,cursor] [--dest <dir>]
   ystack hooks  [--dry-run] [--dest <dir>]
   ystack doctor [--dir <path>] [--strict]
   ystack vet    <dir>
   ystack check  [--dir <path>] [--strict]
+  ystack eval   [smoke | setup <dir> [--force] | score <dir> [--json]]
+                (smoke: Able-to-Fail check on unfixed fixtures; setup/score: manual or scripted blinded comparisons)
   ystack help`);
 }
 
@@ -116,6 +141,7 @@ function cmdInit(args) {
 
   copyIfMissing('PRINCIPLES.md');
   copyIfMissing('GOALS.md');
+  copyIfMissing('INSIGHTS.md');
   if (profile === 'web' || profile === 'mobile' || profile === 'full') {
     copyIfMissing('DESIGN.md');
   }
@@ -142,13 +168,13 @@ function cmdStatus(args) {
   const laneInfo = computeLane(diff, sensitive);
   const activeTasks = listActiveTasks(targetDir);
 
-  let nextStep = 'Clean tree — start with y-discover (vague idea), y-research (tool pick), or a Fast Lane edit.';
+  let nextStep = 'Clean tree — start with empirical-research, design-principles, or a Fast Lane edit.';
   if (laneInfo.lane === 'full') {
-    nextStep = 'Full Lane active — lock 01-brief.md, run blast-radius + Cross-Model interrogate before shipping.';
+    nextStep = 'Full Lane active — run static checks, blast-radius proof, and 1-shot cross-family blind review before shipping.';
   } else if (laneInfo.lane === 'standard') {
-    nextStep = 'Standard Lane active — run targeted verification + 1 fresh blind reviewer before merging.';
+    nextStep = 'Standard Lane active — run targeted verification and 1 fresh blind reviewer before merging.';
   } else if (diff.files.length > 0) {
-    nextStep = 'Fast Lane active — run targeted test and commit cleanly (0 .ystack/ files needed).';
+    nextStep = 'Fast Lane active — run targeted test and commit cleanly (zero ceremony needed).';
   }
 
   const payload = {
@@ -180,7 +206,7 @@ function cmdStatus(args) {
 }
 
 function cmdSync(args) {
-  const profile = typeof args.profile === 'string' ? args.profile : 'cli';
+  const profile = typeof args.profile === 'string' ? args.profile : 'elemental';
   const dryRun = Boolean(args['dry-run']);
   const force = Boolean(args.force);
   const targets = typeof args.targets === 'string'
@@ -261,7 +287,49 @@ function cmdCheck(args) {
   return run.status ?? 1;
 }
 
-function main() {
+async function cmdEval(args) {
+  const sub = args._[1] || 'smoke';
+  if (sub === 'setup') {
+    const dir = args._[2] || args.dir;
+    if (!dir) throw new Error('Usage: ystack eval setup <dir> [--force]');
+    const out = setupFixtures(dir, { force: Boolean(args.force) });
+    console.log(`ystack eval setup: initialized S1..S4 fixtures in ${out}`);
+    return 0;
+  }
+  if (sub === 'score') {
+    const dir = args._[2] || args.dir;
+    if (!dir) throw new Error('Usage: ystack eval score <dir> [--json]');
+    const res = await scoreWorkspace(dir);
+    if (args.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`ystack eval score (${res.workspace}): ${res.passed}/${res.total}`);
+      for (const p of res.probes) {
+        console.log(`  [${p.pass ? 'PASS' : 'FAIL'}] ${p.id}: ${p.detail}`);
+      }
+    }
+    return res.ok ? 0 : 1;
+  }
+  if (sub === 'smoke') {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ystack-eval-smoke-'));
+    try {
+      setupFixtures(tmp);
+      const res = await scoreWorkspace(tmp);
+      if (res.ok || res.passed >= res.total) {
+        console.error(`EVAL SMOKE FAIL: expected unfixed fixtures to fail probes, got ${res.passed}/${res.total}`);
+        return 1;
+      }
+      console.log(`ystack eval smoke: Able-to-Fail verified (${res.passed}/${res.total} passed on unfixed fixtures, ${res.total - res.passed} failed as expected)`);
+      console.log('EVAL SMOKE: PASS');
+      return 0;
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+  throw new Error(`Unknown eval subcommand "${sub}". Expected: smoke | setup <dir> | score <dir>`);
+}
+
+async function main() {
   const args = parseArgs(process.argv.slice(2));
   const cmd = args._[0] || 'help';
 
@@ -275,6 +343,7 @@ function main() {
       case 'doctor': code = cmdDoctor(args); break;
       case 'vet': code = cmdVet(args); break;
       case 'check': code = cmdCheck(args); break;
+      case 'eval': code = await cmdEval(args); break;
       case 'help':
       case '--help':
       case '-h':
@@ -293,4 +362,15 @@ function main() {
   }
 }
 
-main();
+function isDirectExecution() {
+  if (!process.argv[1]) return false;
+  try {
+    return fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]));
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectExecution()) {
+  main();
+}

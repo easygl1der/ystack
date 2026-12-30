@@ -25,34 +25,6 @@
         "notes": "Verified MIT commit SHA from local upstream mirror; declarative overlay trims frontmatter <= 300 B."
       }
     },
-    "frankchu91/elemental-agent-skills": {
-      "repo": "https://github.com/frankchu91/elemental-agent-skills",
-      "license": "MIT",
-      "verified": false,
-      "commit": null,
-      "skills": [
-        {
-          "name": "design-principles",
-          "pack": "core-meta",
-          "overlay": "overlays/elemental/design-principles.overlay.json"
-        },
-        {
-          "name": "project-goals",
-          "pack": "core-meta",
-          "overlay": "overlays/elemental/project-goals.overlay.json"
-        },
-        {
-          "name": "empirical-research",
-          "pack": "core-meta",
-          "overlay": "overlays/elemental/empirical-research.overlay.json"
-        }
-      ],
-      "audit": {
-        "auditedAt": null,
-        "networkScripts": false,
-        "notes": "Pending upstream 40-hex commit SHA pin before remote fetch; tools/elemental.py bundled cleanly under MIT."
-      }
-    },
     "poteto/pstack": {
       "repo": "https://github.com/poteto/pstack",
       "license": "MIT",
@@ -68,7 +40,10 @@
         { "name": "ketchup", "pack": "core-shortcuts", "overlay": "overlays/pstack/ketchup.overlay.json" },
         { "name": "blast-radius", "pack": "core-shortcuts", "overlay": "overlays/pstack/blast-radius.overlay.json" },
         { "name": "interrogate", "pack": "core-shortcuts", "overlay": "overlays/pstack/interrogate.overlay.json" },
-        { "name": "unslop", "pack": "core-shortcuts", "overlay": "overlays/pstack/unslop.overlay.json" }
+        { "name": "unslop", "pack": "core-shortcuts", "overlay": "overlays/pstack/unslop.overlay.json" },
+        { "name": "no-prose", "pack": "core-shortcuts", "overlay": "overlays/pstack/no-prose.overlay.json" },
+        { "name": "create-verification-skill", "pack": "core-shortcuts", "overlay": "overlays/pstack/create-verification-skill.overlay.json" },
+        { "name": "create-formal-verification-skill", "pack": "formal", "overlay": "overlays/formal/create-formal-verification-skill.overlay.json" }
       ],
       "audit": {
         "auditedAt": null,

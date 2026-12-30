@@ -1,59 +1,63 @@
-# YStack
+# YStack v1.0.0
 
-> **Living Design & Skill Master:** [BLUEPRINT.md](BLUEPRINT.md) (`[S1]`–`[S13]` core skills & `[O1]`–`[O17]` overlays) | **Architecture Spec:** [ARCHITECTURE.md](ARCHITECTURE.md)
+> **Philosophy:** [PHILOSOPHY.md](PHILOSOPHY.md) | **Living Blueprint:** [BLUEPRINT.md](BLUEPRINT.md) | **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) | **4-Arm Benchmark:** [evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md)
 
-**Orca-native, multi-harness personal multi-agent operating system** (MIT, zero runtime dependencies, Node >= 22 ESM + stdlib Python).
+**Elemental, Orca-native, multi-harness personal multi-agent operating system** (MIT, zero runtime dependencies, Node >= 22 ESM + stdlib Python).
 
-YStack unifies **Product Discovery & Taste**, **Anti-Reinvention Research**, **3-Lane Multi-Agent Execution & Cross-Model Verification**, and **Self-Recursive Gate Evolution** into one lightweight skill stack usable across **Antigravity (Gemini)**, **Claude Code**, **Codex**, and **Cursor** — inside Orca or standalone in any local Git repo.
+Backed by a 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md)), YStack v1.0.0 collapses 13 legacy core skills into **3 Elemental Core Skills** (`design-principles`, `project-goals`, `empirical-research` — **663 B total frontmatter**), winning `#1 (15.0/20)` while cutting uncached input tokens by **23%** and tool steps by **42%** vs the 13-skill stack.
 
 ## 30-Second Quickstart
 
 ```bash
-# 1. Verify the stack & byte budgets
+# 1. Verify byte budgets, overlays, and pure-Markdown hygiene
 node bin/ystack.mjs doctor --strict
 
-# 2. Initialize living contracts in your project (never overwrites existing files)
-node bin/ystack.mjs init --profile web --dir /path/to/your-project
+# 2. Prove the eval harness can fail on unfixed fixtures (Able-to-Fail smoke)
+node bin/ystack.mjs eval
 
-# 3. Preview cross-harness skill projection & hook generation
-node bin/ystack.mjs sync --profile web --dry-run
+# 3. Initialize living contracts in your project (never overwrites existing files)
+node bin/ystack.mjs init --profile elemental --dir /path/to/your-project
+
+# 4. Preview cross-harness skill projection & safety hook generation
+node bin/ystack.mjs sync --profile elemental --dry-run
 node bin/ystack.mjs hooks --dry-run
-
-# 4. Inspect active lane & next step (<= 10-line router)
-node bin/ystack.mjs status --dir /path/to/your-project
 ```
+
+## Measured Profile Byte Budgets (`ystack doctor --strict`)
+
+| Profile | Packs Included | Skills | Rendered Frontmatter | Budget Ceiling |
+|---|---|---|---|---|
+| **`elemental`** (flagship) | `core-elemental` | 3 | **663 B** | 2,000 B |
+| **`cli`** | `core-elemental`, `core-shortcuts` | 15 | **2,510 B** | 6,000 B |
+| **`web`** | `core-elemental`, `core-shortcuts`, `web` | 17 | **2,839 B** | 8,000 B |
+| **`mobile`** | `core-elemental`, `core-shortcuts`, `mobile` | 17 | **2,820 B** | 8,000 B |
+| **`full`** | `core-elemental`, `core-shortcuts`, `web`, `mobile`, `formal` | 20 | **3,342 B** | 12,000 B |
 
 ## Architecture Overview
 
 ```mermaid
 flowchart LR
-  User["User Intent / Git Diff"] --> Router["y-help / y-lane (Fast / Standard / Full)"]
-  Router --> Discover["y-discover + y-research"]
-  Router --> Taste["y-taste + y-options (Parallel Variants)"]
-  Router --> Exec["y-swarm + y-orca (Worktrees & Browser)"]
-  Exec --> Verify["y-verify-factory (Poteto L1-L6 + Cross-Model)"]
-  Verify --> Gate["y-gate (Shift-Left L7 -> L1-L6)"]
-  Gate --> Router
+  User["User Intent / Git Diff"] --> DP["design-principles (Decision & Comms Compass)"]
+  User --> PG["project-goals (Poteto L1-L7 & Able-to-Fail)"]
+  User --> ER["empirical-research (Verify, Numbers & Insights)"]
+  DP --> CLI["bin/ystack.mjs (init / status / sync / hooks / doctor / vet / check / eval)"]
+  PG --> CLI
+  ER --> CLI
+  CLI --> Harnesses["Antigravity / Claude Code / Codex / Cursor"]
 ```
-
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the full v1.0 specification.
 
 ## CLI Commands (`bin/ystack.mjs`)
 
 | Command | Purpose |
 |---|---|
-| `ystack init [--profile cli\|web\|mobile] [--dir <path>]` | Detect stack, write `.ystack.json`, scaffold missing `PRINCIPLES.md`, `GOALS.md`, `DESIGN.md` |
-| `ystack status [--dir <path>] [--json]` | Read `.ystack/active/` + `git diff`, compute lane (`fast\|standard\|full` with sensitive-path auto-escalation), print <=10-line router |
-| `ystack sync [--profile cli\|web\|mobile] [--dry-run] [--targets ...] [--dest <dir>]` | Apply declarative overlays, render skills, project per-skill symlinks (never touches `~/.agents/skills/`) |
-| `ystack hooks [--dry-run] [--dest <dir>]` | Emit native Antigravity named-object `hooks.json` and Claude/Codex flat `{ "hooks": ... }` from one canonical safety IR |
-| `ystack doctor [--dir <path>] [--strict]` | Verify core `fm <= 260 B`, rendered `fm <= 300 B`, zero duplicates, zero broken symlinks, `ketchup-video` dropped, zero secret leaks |
-| `ystack vet <dir>` | Run 6-gate supply-chain check (license allowlist, block pipe-to-shell scripts, silent binary downloads, credential reads, prompt injection) |
+| `ystack init [--profile elemental\|cli\|web\|mobile\|full] [--dir <path>]` | Detect stack, write `.ystack.json`, scaffold missing `PRINCIPLES.md`, `GOALS.md`, `INSIGHTS.md`, `DESIGN.md` |
+| `ystack status [--dir <path>] [--json]` | Read `.ystack/active/` + `git diff`, compute lane (`fast\|standard\|full` with unioned sensitive-path auto-escalation) |
+| `ystack sync [--profile elemental\|cli\|web\|mobile\|full] [--dry-run] [--targets ...] [--dest <dir>]` | Apply declarative overlays, prune stale managed symlinks, project per-skill symlinks (never touches `~/.agents/skills/`) |
+| `ystack hooks [--dry-run] [--dest <dir>]` | Emit & non-destructively merge Antigravity `~/.gemini/config/hooks.json` and Claude/Codex `hooks.json` wired to fail-closed `ystack-guard.mjs` |
+| `ystack doctor [--dir <path>] [--strict]` | Verify 3 core skills `fm <= 260 B`, 17 overlays `fm <= 300 B`, 5 profile budgets, pure-Markdown zero raw HTML, zero secrets |
+| `ystack vet <dir>` | Run 6-gate supply-chain check (license allowlist, block pipe-to-shell, multiline silent downloads, credential reads, prompt injection) |
 | `ystack check [--dir <path>]` | Run bundled stdlib `tools/elemental.py` structural check on `PRINCIPLES.md`, `GOALS.md`, and `docs/research/` |
-
-## Orca-Native + Non-Orca Fallback
-
-- **Inside Orca**: Projects per-skill symlinks into `~/.gemini/skills`, `~/.claude/skills`, `~/.codex/skills`, and `~/.cursor/skills` without touching Orca's built-in `~/.agents/skills/`. Supports Orca Browser `127.0.0.1` zero-leak previews, Annotate 1–2s hot-sync, Warm Workers, and Emulator/Computer Use fallbacks (`y-orca`).
-- **Outside Orca**: All CLI commands (`init`, `status`, `sync`, `hooks`, `doctor`, `vet`, `check`) run cleanly with standard Node >= 22 and Python 3 stdlib, falling back to local Git worktrees and Playwright/headless checks.
+| `ystack eval [smoke \| setup <dir> \| score <dir> [--json]]` | Run Able-to-Fail smoke test, scaffold S1–S4 synthetic fixtures, or score 20 deterministic objective probes |
 
 ## License & Attribution
 
