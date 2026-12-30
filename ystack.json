@@ -10,6 +10,7 @@
     "profileMaxRenderedBytes": {
       "elemental": 2000,
       "visual": 2500,
+      "knowledge": 2500,
       "cli": 4000,
       "web": 5000,
       "mobile": 5000,
@@ -50,7 +51,8 @@
     "core-elemental": [
       "design-principles",
       "project-goals",
-      "empirical-research"
+      "empirical-research",
+      "orchestrate"
     ],
     "shortcuts": [
       "reframe",
@@ -74,6 +76,10 @@
       "core-elemental"
     ],
     "visual": [
+      "core-elemental",
+      "visual"
+    ],
+    "knowledge": [
       "core-elemental",
       "visual"
     ],

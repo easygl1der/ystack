@@ -10,24 +10,31 @@ import { emitHooks } from '../adapters/hooks-emit.mjs';
 import { vetDirectory } from '../adapters/vet-upstream.mjs';
 import { runPrune } from '../adapters/prune-hygiene.mjs';
 import { fetchUpstreams } from '../adapters/fetch-upstream.mjs';
+import { appendUserNote, logSkillEvent, readCompactHabits } from '../adapters/user-home.mjs';
+import { compareCandidates, curateCandidate } from '../adapters/curate-candidate.mjs';
 import { setupFixtures } from '../evals/setup-fixtures.mjs';
 import { scoreWorkspace } from '../evals/score-probes.mjs';
 import {
   DEFAULT_REVIEW_CONFIG,
   DEFAULT_SENSITIVE_PATHS,
   computeLane,
+  createHandoff,
   detectStackProfile,
+  doneTask,
   inspectGitDiff,
   listActiveTasks,
-  loadProjectConfig
+  loadProjectConfig,
+  startTask,
+  updateTask
 } from '../tools/ystack-state.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
-const BOOLEAN_FLAGS = new Set(['force', 'strict', 'dry-run', 'json', 'help', 'apply']);
-const VALUE_FLAGS = new Set(['dir', 'profile', 'targets', 'dest', 'out', 'as-of', 'skill', 'local-fixture']);
+const BOOLEAN_FLAGS = new Set(['force', 'strict', 'dry-run', 'json', 'help', 'apply', 'compare']);
+const PRESENCE_ONLY_BOOLEAN_FLAGS = new Set(['compare']);
+const VALUE_FLAGS = new Set(['dir', 'profile', 'targets', 'dest', 'out', 'as-of', 'skill', 'local-fixture', 'lane', 'done', 'phase', 'kind', 'text', 'outcome']);
 
 function parseBoolValue(val) {
   if (typeof val === 'boolean') return val;
@@ -70,7 +77,9 @@ export function parseArgs(argv) {
       const key = token.slice(2);
       const next = argv[i + 1];
       if (BOOLEAN_FLAGS.has(key)) {
-        if (next !== undefined && !next.startsWith('--') && !next.startsWith('.') && !next.startsWith('/') && !next.includes('/')) {
+        if (PRESENCE_ONLY_BOOLEAN_FLAGS.has(key)) {
+          args[key] = true;
+        } else if (next !== undefined && !next.startsWith('--') && !next.startsWith('.') && !next.startsWith('/') && !next.includes('/')) {
           args[key] = parseBoolValue(next);
           i += 1;
         } else {
@@ -99,17 +108,21 @@ function printHelp() {
   console.log(`ystack v2.0.0 — Elemental, multi-harness personal multi-agent OS
 
 Usage:
-  ystack init   [--profile elemental|visual|cli|web|mobile|full] [--dir <path>]
-  ystack status [--dir <path>] [--json]
-  ystack fetch  [--dry-run] [--skill <name>] [--local-fixture <dir>]
-  ystack sync   [--profile elemental|visual|cli|web|mobile|full] [--dry-run] [--targets antigravity,claude,codex,cursor] [--dest <dir>]
-  ystack hooks  [--dry-run] [--dest <dir>]
-  ystack doctor [--dir <path>] [--strict]
-  ystack vet    <dir>
-  ystack check  [--dir <path>] [--strict]
-  ystack eval   [smoke | setup <dir> [--force] | score <dir> [--json]]
-                (smoke: Able-to-Fail check on unfixed fixtures; setup/score: manual or scripted blinded comparisons)
-  ystack prune  [--dir <path>] [--apply] [--strict] [--json]
+  ystack init      [--profile elemental|visual|knowledge|cli|web|mobile|full] [--dir <path>]
+  ystack status    [--dir <path>] [--json]
+  ystack task      <start|update|done> <slug> [--lane fast|standard|full] [--done '<criteria>'] [--phase <p>] [--dir <path>] [--json]
+  ystack handoff   <slug> [--dir <path>] [--json]
+  ystack note      --kind habit|preference|anti-pattern|friction|lexicon --text '<text>' [--json]
+  ystack log-event --skill <name> --outcome used|overridden|friction [--json]
+  ystack curate    [--compare] <candA> [<candB>] [--json]
+  ystack fetch     [--dry-run] [--skill <name>] [--local-fixture <dir>]
+  ystack sync      [--profile elemental|visual|knowledge|cli|web|mobile|full] [--dry-run] [--targets antigravity,claude,codex,cursor] [--dest <dir>]
+  ystack hooks     [--dry-run] [--dest <dir>]
+  ystack doctor    [--dir <path>] [--strict]
+  ystack vet       <dir>
+  ystack check     [--dir <path>] [--strict]
+  ystack eval      [smoke | setup <dir> [--force] | score <dir> [--json]]
+  ystack prune     [--dir <path>] [--apply] [--strict] [--json]
   ystack help`);
 }
 
@@ -140,6 +153,11 @@ function cmdInit(args) {
   } else {
     const cfg = JSON.parse(fs.readFileSync(path.join(templatesDir, '.ystack.json'), 'utf8'));
     cfg.profile = profile;
+    cfg.hygiene = {
+      ...(cfg.hygiene || {}),
+      initializedAt: new Date().toISOString().slice(0, 10),
+      lastEvaluatedAt: null
+    };
     fs.writeFileSync(cfgDest, `${JSON.stringify(cfg, null, 2)}\n`, 'utf8');
     created.push('.ystack.json');
   }
@@ -155,6 +173,18 @@ function cmdInit(args) {
   if (!fs.existsSync(researchDir)) {
     fs.mkdirSync(researchDir, { recursive: true });
     created.push('docs/research/');
+  }
+
+  // Non-destructively ensure local private .ystack entries are gitignored
+  const gitignorePath = path.join(targetDir, '.gitignore');
+  const requiredIgnores = ['.ystack/owner-lexicon.md', '.ystack/events.jsonl', '.ystack/active/'];
+  const existingGi = fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, 'utf8') : '';
+  const existingLines = new Set(existingGi.split(/\r?\n/).map((l) => l.trim()));
+  const missingIgnores = requiredIgnores.filter((entry) => !existingLines.has(entry));
+  if (missingIgnores.length > 0) {
+    const prefix = existingGi && !existingGi.endsWith('\n') ? '\n' : '';
+    fs.writeFileSync(gitignorePath, `${existingGi}${prefix}${missingIgnores.join('\n')}\n`, 'utf8');
+    created.push('.gitignore (updated)');
   }
 
   console.log(`ystack init (${profile}) in ${targetDir}`);
@@ -173,6 +203,7 @@ function cmdStatus(args) {
   const diff = inspectGitDiff(targetDir);
   const laneInfo = computeLane(diff, sensitive);
   const activeTasks = listActiveTasks(targetDir);
+  const personalHabits = readCompactHabits({ maxBytes: 200 });
 
   let nextStep = 'Clean tree — start with empirical-research, design-principles, or a Fast Lane edit.';
   if (laneInfo.lane === 'full') {
@@ -193,7 +224,8 @@ function cmdStatus(args) {
     diffFiles: diff.files.length,
     netLines: diff.netLines,
     review,
-    activeTasks: activeTasks.map((t) => ({ slug: t.slug, status: t.status, epistemic: t.epistemic || 'WIP' })),
+    personalHabits,
+    activeTasks: activeTasks.map((t) => ({ slug: t.slug, phase: t.phase || null, status: t.status, reworkRound: t.reworkRound ?? 0, epistemic: t.epistemic || 'WIP' })),
     nextStep
   };
 
@@ -206,7 +238,8 @@ function cmdStatus(args) {
     `YStack Status | profile=${profile} | lane=${laneInfo.lane.toUpperCase()}${laneInfo.autoEscalated ? ' (auto-escalated)' : ''}`,
     `Scope: ${diff.files.length} files, ${diff.netLines} net lines (${laneInfo.reason})`,
     `Review: ${review.strategy} | pool=${(review.crossFamilyPool || []).join('/')} (${review.selectionPolicy}, max ${review.maxReworkRounds} rounds, security=${review.adversarialSecurityHarness})`,
-    `Active tasks: ${activeTasks.length === 0 ? 'none' : activeTasks.map((t) => `${t.slug}[${t.status}/${t.epistemic || 'WIP'}]`).join(', ')}`,
+    ...(personalHabits.length > 0 ? [`Habits: ${personalHabits.join(' | ')}`] : []),
+    `Active tasks: ${activeTasks.length === 0 ? 'none' : activeTasks.map((t) => `${t.slug}[${t.phase || t.status}/r${t.reworkRound ?? 0}]`).join(', ')}`,
     `Next: ${nextStep}`
   ];
   console.log(lines.join('\n'));
@@ -356,6 +389,105 @@ async function cmdFetch(args) {
   return 0;
 }
 
+function cmdTask(args) {
+  const action = args._[1];
+  const slug = args._[2];
+  const targetDir = path.resolve(args.dir || process.cwd());
+  if (!action || !slug) {
+    throw new Error('Usage: ystack task <start|update|done> <slug> [--lane ...] [--done ...] [--phase ...] [--dir <path>]');
+  }
+  let res;
+  if (action === 'start') {
+    res = startTask(targetDir, { slug, lane: typeof args.lane === 'string' ? args.lane : 'standard', doneMeans: args.done });
+  } else if (action === 'update') {
+    res = updateTask(targetDir, { slug, phase: args.phase });
+  } else if (action === 'done') {
+    res = doneTask(targetDir, { slug });
+  } else {
+    throw new Error(`Unknown task action "${action}". Expected: start | update | done`);
+  }
+  if (args.json) {
+    console.log(JSON.stringify({ ok: true, action, ...res }, null, 2));
+  } else {
+    console.log(`ystack task ${action} (${slug}) -> phase=${res.state.phase} status=${res.state.status}`);
+  }
+  return 0;
+}
+
+function cmdHandoff(args) {
+  const slug = args._[1];
+  const targetDir = path.resolve(args.dir || process.cwd());
+  if (!slug) throw new Error('Usage: ystack handoff <slug> [--dir <path>] [--json]');
+  const { packet, bytes } = createHandoff(targetDir, slug);
+  if (args.json) {
+    console.log(JSON.stringify({ ok: true, bytes, packet }, null, 2));
+  } else {
+    console.log(`ystack handoff (${slug}) | round ${packet.reworkRound}/${packet.maxReworkRounds} | ${bytes} B`);
+    console.log(`  lane=${packet.lane} phase=${packet.phase} diff=${packet.diff.totalFiles} files (${packet.diff.netLines} lines)`);
+    console.log(`  doneMeans: ${packet.doneMeans}`);
+  }
+  return 0;
+}
+
+function cmdNote(args) {
+  const res = appendUserNote({ kind: args.kind, text: args.text });
+  if (args.json) {
+    console.log(JSON.stringify({ ok: true, ...res }, null, 2));
+  } else {
+    console.log(`ystack note saved [${res.row.kind}] -> ${res.dest}`);
+  }
+  return 0;
+}
+
+function cmdLogEvent(args) {
+  const res = logSkillEvent({ skill: args.skill, outcome: args.outcome });
+  if (args.json) {
+    console.log(JSON.stringify({ ok: true, ...res }, null, 2));
+  } else {
+    console.log(`ystack log-event recorded (${res.row.skill}: ${res.row.outcome})`);
+  }
+  return 0;
+}
+
+function cmdCurate(args) {
+  const pos = args._.slice(1);
+  if (args.compare || pos.length >= 2) {
+    if (pos.length < 2) {
+      throw new Error('Usage: ystack curate --compare <candA> <candB> [--json]');
+    }
+    const res = compareCandidates(pos[0], pos[1], REPO_ROOT);
+    if (args.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      const a = res.candidates.A;
+      const b = res.candidates.B;
+      console.log(`ystack curate --compare -> WINNER: ${res.winner}`);
+      console.log(`| Axis | Candidate A (${path.basename(a.target)}) | Candidate B (${path.basename(b.target)}) |`);
+      console.log(`|---|---|---|`);
+      console.log(`| Security & License | ${a.axes.securityAndLicense}/25 | ${b.axes.securityAndLicense}/25 |`);
+      console.log(`| Signal-to-Noise | ${a.axes.signalToNoise}/25 | ${b.axes.signalToNoise}/25 |`);
+      console.log(`| Novelty vs YStack | ${a.axes.noveltyVsYstack}/25 | ${b.axes.noveltyVsYstack}/25 |`);
+      console.log(`| Actionable Density | ${a.axes.actionableDensity}/25 | ${b.axes.actionableDensity}/25 |`);
+      console.log(`| Total / Verdict | ${a.totalScore}/100 (${a.verdict}) | ${b.totalScore}/100 (${b.verdict}) |`);
+      console.log(`  next: ${res.nextStep}`);
+    }
+    return res.winner === 'neither' ? 1 : 0;
+  }
+
+  const target = pos[0] || args.dir;
+  if (!target) throw new Error('Usage: ystack curate <file-or-dir> [--json]');
+  const res = curateCandidate(target, REPO_ROOT);
+  if (args.json) {
+    console.log(JSON.stringify(res, null, 2));
+  } else {
+    console.log(`ystack curate (${res.target}) -> VERDICT: ${res.verdict.toUpperCase()} (${res.totalScore}/${res.maxScore})`);
+    console.log(`  axes: security=${res.axes.securityAndLicense}/25 signal=${res.axes.signalToNoise}/25 novelty=${res.axes.noveltyVsYstack}/25 actionable=${res.axes.actionableDensity}/25`);
+    for (const iss of res.securityIssues) console.error(`  SECURITY: ${iss}`);
+    console.log(`  next: ${res.nextStep}`);
+  }
+  return res.verdict === 'reject' ? 1 : 0;
+}
+
 function cmdPrune(args) {
   if (args.apply && args['dry-run']) {
     throw new Error('Conflicting options: cannot combine --apply and --dry-run on ystack prune');
@@ -398,6 +530,11 @@ async function main() {
     switch (cmd) {
       case 'init': code = cmdInit(args); break;
       case 'status': code = cmdStatus(args); break;
+      case 'task': code = cmdTask(args); break;
+      case 'handoff': code = cmdHandoff(args); break;
+      case 'note': code = cmdNote(args); break;
+      case 'log-event': code = cmdLogEvent(args); break;
+      case 'curate': code = cmdCurate(args); break;
       case 'fetch': code = await cmdFetch(args); break;
       case 'sync': code = cmdSync(args); break;
       case 'hooks': code = cmdHooks(args); break;

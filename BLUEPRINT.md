@@ -5,9 +5,9 @@
 
 ---
 
-## 1. Why YStack Uses 3 Elemental Core Skills + Honest Owned Packs
+## 1. Why YStack Uses 4 Elemental Core Skills + Honest Owned Packs
 
-In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md)), the 13-skill stack finished dead last (`10.0/20`) while the **3-Module Elemental Pack** won `#1 (15.0/20)`. YStack v2.0.0 keeps `core/` strictly at **3 elemental skills (`655 B`)**, ships **9 self-contained optional pack skills** (`packs/shortcuts/` + `packs/visual/visualize`, 0 hollow stubs), and limits `overlays/` + `ystack.lock.json` strictly to **100% verified 40-hex commit-pinned upstreams** fetched & vetted via `ystack fetch`.
+In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md)), the 13-skill stack finished dead last (`10.0/20`) while the **Elemental Pack** won `#1 (15.0/20)`. YStack v2.0.0 keeps `core/` strictly at **4 elemental skills (`846 B`, `< 1,000 B`)** by adding the thin `orchestrate` meta-router (with delegation rules in on-demand `references/delegation.md`), ships **9 self-contained optional pack skills** (`packs/shortcuts/` + `packs/visual/visualize`, 0 hollow stubs), and limits `overlays/` + `ystack.lock.json` strictly to **100% verified 40-hex commit-pinned upstreams** fetched & vetted via `ystack fetch`.
 
 ### Poteto's 7 Layers of Determinism (The Organizing Spine)
 
@@ -19,11 +19,11 @@ In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RES
 | **L4** | **Formal Methods** | Optional formal invariants/contracts for critical state machines |
 | **L5** | **Runtime Guards** | Fail-closed `adapters/ystack-guard.mjs` (`PreToolUse`), unioned sensitive paths, fail-closed `ystack fetch` vetting |
 | **L6** | **Feedback Loop** | `ystack eval` Able-to-Fail smoke test, weekly zero-token CI gardener (`.github/workflows/ystack-gardener.yml`), 1-shot cross-family blind review |
-| **L7** | **Agent Judgment** | Only the **3 Elemental Core Skills** (`655 B`), continuously pruned via `no-prose`, `ystack prune`, and `templates/renewal-checklist.md` |
+| **L7** | **Agent Judgment** | Only the **4 Elemental Core Skills** (`846 B`), continuously pruned via `no-prose`, `ystack prune` (incl. `low-utility-skill`), and `templates/renewal-checklist.md` |
 
 ---
 
-## 2. The 3 Elemental Core Skills (`[E1]` – `[E3]`)
+## 2. The 4 Elemental Core Skills (`[E1]` – `[E4]`)
 
 ### [E1] `design-principles` — Decision & Communication Compass (`222 B` fm)
 - Conclusion First; zero internal module-name dumping; pure Markdown (zero raw HTML).
@@ -43,6 +43,11 @@ In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RES
 - Verify Before Speaking (real code & live execution > stale docs/memory).
 - Explain the Number (`numerator/denominator`, sample scope, executed command, failing cases, `Verified`/`Unverified` tags).
 - Concrete action triggers (external dep/tool -> `docs/research/<slug>.md` verdict + `ystack check`; recurring bug `>= 2` -> promote to L1–L6 gate) + atomic `INSIGHTS.md` cards.
+- > **Review Notes:** _(Add edits or feedback here)_
+
+### [E4] `orchestrate` — Meta-Orchestrator (`191 B` fm + on-demand `references/delegation.md`)
+- **Step 0 (`L0 -> L1 -> L2`)**: Deterministic code/SQL/formulas first; L1 single-shot structured extraction only for unstructured text; L2 multi-turn agents only as last resort.
+- **Step 1 & 2**: Single-turn `[1]..[N]` intake with `Done Means` + tests first; 6-stage loop (`Intake -> Research -> Test/Slice -> Parallel Build -> Verify -> Blind Review/Ship`) enforced by `ystack task` + fail-closed `ystack handoff` (`<= 2` rework rounds).
 - > **Review Notes:** _(Add edits or feedback here)_
 
 ---
@@ -77,7 +82,7 @@ In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RES
 
 ## 5. Measured Profile Budgets & Repository Layout
 
-- **6 Profiles (`ystack doctor --strict`)**: `elemental` **655 / 2,000 B** (3 skills), `visual` **867 / 2,500 B** (4), `cli` **1,937 / 4,000 B** (11, 0 unfetched), `mobile` **2,149 / 5,000 B** (12, 0 unfetched), `web` **2,313 / 5,000 B** (13, 1 pinned), `full` **2,313 / 6,000 B** (13, 1 pinned).
+- **7 Profiles (`ystack doctor --strict`)**: `elemental` **846 / 2,000 B** (4 skills), `visual` **1,058 / 2,500 B** (5), `knowledge` **1,058 / 2,500 B** (5), `cli` **2,128 / 4,000 B** (12, 0 unfetched), `mobile` **2,340 / 5,000 B** (13, 0 unfetched), `web` **2,504 / 5,000 B** (14, 1 pinned), `full` **2,504 / 6,000 B** (14, 1 pinned).
 
 ```text
 easygl1der/ystack/

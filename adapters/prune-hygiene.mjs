@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { summarizeSkillUtility } from './user-home.mjs';
 
 const SAFE_COMMIT_RE = /^(?:[0-9a-fA-F]{7,40}|[A-Za-z0-9_][A-Za-z0-9_./-]*)$/;
 
@@ -546,10 +547,13 @@ function validateHygieneConfig(hygieneCfg, findings) {
 }
 
 function detectRenewalOverdue(hygieneCfg, intervalDays, todayDate, findings) {
-  if (!hygieneCfg || hygieneCfg.lastEvaluatedAt === undefined || hygieneCfg.lastEvaluatedAt === null) {
-    return;
-  }
-  const rawDate = String(hygieneCfg.lastEvaluatedAt).trim();
+  if (!hygieneCfg) return;
+  const anchorField = (hygieneCfg.lastEvaluatedAt !== undefined && hygieneCfg.lastEvaluatedAt !== null)
+    ? 'lastEvaluatedAt'
+    : ((hygieneCfg.initializedAt !== undefined && hygieneCfg.initializedAt !== null) ? 'initializedAt' : null);
+  if (!anchorField) return;
+
+  const rawDate = String(hygieneCfg[anchorField]).trim();
   const parsed = parseStrictIsoDate(rawDate);
   if (!parsed) {
     findings.push({
@@ -557,7 +561,7 @@ function detectRenewalOverdue(hygieneCfg, intervalDays, todayDate, findings) {
       severity: 'error',
       path: '.ystack.json',
       autoCleanable: false,
-      message: `Malformed or invalid calendar date in hygiene.lastEvaluatedAt "${rawDate}" (expected YYYY-MM-DD)`
+      message: `Malformed or invalid calendar date in hygiene.${anchorField} "${rawDate}" (expected YYYY-MM-DD)`
     });
     return;
   }
@@ -571,12 +575,25 @@ function detectRenewalOverdue(hygieneCfg, intervalDays, todayDate, findings) {
       severity: 'warn',
       path: '.ystack.json',
       autoCleanable: false,
-      message: `Expiring best-practices renewal overdue (${ageDays} days since ${rawDate}, interval ${intervalDays} days) — run ystack eval & templates/renewal-checklist.md`
+      message: `Expiring best-practices renewal overdue (${ageDays} days since ${anchorField} ${rawDate}, interval ${intervalDays} days) — run ystack eval & templates/renewal-checklist.md`
     });
   }
 }
 
-function runAuditPass(root, hygieneCfg, todayDate, apply, applied) {
+function detectLowUtilitySkills(userHome, findings) {
+  const summary = summarizeSkillUtility({ homeDir: userHome });
+  for (const s of summary.lowUtility) {
+    findings.push({
+      category: 'low-utility-skill',
+      severity: 'warn',
+      path: 'events.jsonl',
+      autoCleanable: false,
+      message: `Skill "${s.skill}" has high override/friction rate (${s.negative}/${s.total} = ${Math.round(s.negativeRatio * 100)}%) — consider pruning or tightening`
+    });
+  }
+}
+
+function runAuditPass(root, hygieneCfg, todayDate, apply, applied, userHome) {
   const findings = [];
   const { maxActive, intervalDays } = validateHygieneConfig(hygieneCfg, findings);
   detectOrphans(root, findings);
@@ -584,6 +601,7 @@ function runAuditPass(root, hygieneCfg, todayDate, apply, applied) {
   detectVerifyDrift(root, findings);
   detectStaleLocalArtifacts(root, apply, findings, applied);
   detectRenewalOverdue(hygieneCfg, intervalDays, todayDate, findings);
+  detectLowUtilitySkills(userHome, findings);
   return findings;
 }
 
@@ -629,13 +647,13 @@ export function runPrune(targetDir, options = {}) {
     // Bounded 2-pass fixpoint so chained deletions (e.g. a-link -> z.tmp) are fully cleaned
     for (let pass = 0; pass < 2; pass += 1) {
       const beforeApplied = applied.length;
-      runAuditPass(root, hygieneCfg, todayDate, true, applied);
+      runAuditPass(root, hygieneCfg, todayDate, true, applied, options.userHome);
       if (applied.length === beforeApplied) break;
     }
     // Final read-only re-audit pass strictly from actual post-mutation disk state
-    findings = [...configErrors, ...runAuditPass(root, hygieneCfg, todayDate, false, [])];
+    findings = [...configErrors, ...runAuditPass(root, hygieneCfg, todayDate, false, [], options.userHome)];
   } else {
-    findings = [...configErrors, ...runAuditPass(root, hygieneCfg, todayDate, false, applied)];
+    findings = [...configErrors, ...runAuditPass(root, hygieneCfg, todayDate, false, applied, options.userHome)];
   }
 
   const hasErrors = findings.some((f) => f.severity === 'error');
