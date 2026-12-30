@@ -17,7 +17,9 @@ export const PURE_MARKDOWN_DOCS = [
   'PHILOSOPHY.md',
   'BLUEPRINT.md',
   'README.md',
-  'ARCHITECTURE.md',
+  'PRINCIPLES.md',
+  'GOALS.md',
+  'INSIGHTS.md',
   'evals/BENCHMARK-RESULTS.md'
 ];
 

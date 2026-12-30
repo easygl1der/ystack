@@ -15,9 +15,10 @@ Optimize for two measurable outcomes—never vanity metrics like PR count or lin
 - Use `create-verification-skill` to scaffold repo-local `.ystack/verify-<app>/` with `covers` and `synced_commit` drift anchors plus a differential oracle where applicable.
 - **Mandatory Able-to-Fail Proof**: Every new test, gate, or fix MUST be proven to FAIL on the broken state before passing on the fix. Once deterministic code enforces a rule, run `no-prose` to delete duplicate L7 instructions.
 
-## 3. Static First -> 1-Shot Cross-Family Blind Review
+## 3. Static First -> Quota-Aware Dual Cross-Family Blind Review
 - Run all deterministic checks (types, lint, targeted tests, `ystack doctor --strict`, `ystack vet`) BEFORE invoking a review model.
-- Use 1 strong independent cross-family reviewer in a fresh context with a **max 2 rework rounds cap**—never ping-pong; if a large legacy refactor is needed, pause and discuss options.
+- Freely cross-select 1 strong independent reviewer from the configured cross-family pool (e.g., `codex` or `claude` based on quota availability) in a fresh context, while keeping planning and adversarial security/RBAC bypass probes on the dedicated adversarial harness (`antigravity`).
+- Enforce a **max 2 rework rounds cap**—never ping-pong; if a large legacy refactor is needed, pause and discuss options.
 
 ## 4. Hill-Climbing & Expiring Best Practices
 - Use `experiments.tsv` (frozen eval set, 1-hypothesis rounds, auto-pivot after 2 flat rounds) **ONLY during active multi-round optimization**—never create ceremony on read-only audits or single fixes.

@@ -8,9 +8,11 @@ import { runDoctor } from '../adapters/check-budget.mjs';
 import { syncSkills } from '../adapters/project-symlinks.mjs';
 import { emitHooks } from '../adapters/hooks-emit.mjs';
 import { vetDirectory } from '../adapters/vet-upstream.mjs';
+import { runPrune } from '../adapters/prune-hygiene.mjs';
 import { setupFixtures } from '../evals/setup-fixtures.mjs';
 import { scoreWorkspace } from '../evals/score-probes.mjs';
 import {
+  DEFAULT_REVIEW_CONFIG,
   DEFAULT_SENSITIVE_PATHS,
   computeLane,
   detectStackProfile,
@@ -23,7 +25,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
-const BOOLEAN_FLAGS = new Set(['force', 'strict', 'dry-run', 'json', 'help']);
+const BOOLEAN_FLAGS = new Set(['force', 'strict', 'dry-run', 'json', 'help', 'apply']);
 const VALUE_FLAGS = new Set(['dir', 'profile', 'targets', 'dest', 'out', 'as-of']);
 
 function parseBoolValue(val) {
@@ -93,7 +95,7 @@ export function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`ystack v1.0.0 — Elemental, Orca-native multi-harness personal multi-agent OS
+  console.log(`ystack v1.1.0 — Elemental, Orca-native multi-harness personal multi-agent OS
 
 Usage:
   ystack init   [--profile elemental|cli|web|mobile|full] [--dir <path>]
@@ -105,6 +107,7 @@ Usage:
   ystack check  [--dir <path>] [--strict]
   ystack eval   [smoke | setup <dir> [--force] | score <dir> [--json]]
                 (smoke: Able-to-Fail check on unfixed fixtures; setup/score: manual or scripted blinded comparisons)
+  ystack prune  [--dir <path>] [--apply] [--strict] [--json]
   ystack help`);
 }
 
@@ -164,6 +167,7 @@ function cmdStatus(args) {
   const projectCfg = loadProjectConfig(targetDir);
   const profile = projectCfg?.profile || detectStackProfile(targetDir);
   const sensitive = projectCfg?.sensitivePaths || DEFAULT_SENSITIVE_PATHS;
+  const review = projectCfg?.review || DEFAULT_REVIEW_CONFIG;
   const diff = inspectGitDiff(targetDir);
   const laneInfo = computeLane(diff, sensitive);
   const activeTasks = listActiveTasks(targetDir);
@@ -186,6 +190,7 @@ function cmdStatus(args) {
     sensitiveHits: laneInfo.sensitiveHits,
     diffFiles: diff.files.length,
     netLines: diff.netLines,
+    review,
     activeTasks: activeTasks.map((t) => ({ slug: t.slug, status: t.status, epistemic: t.epistemic || 'WIP' })),
     nextStep
   };
@@ -198,6 +203,7 @@ function cmdStatus(args) {
   const lines = [
     `YStack Status | profile=${profile} | lane=${laneInfo.lane.toUpperCase()}${laneInfo.autoEscalated ? ' (auto-escalated)' : ''}`,
     `Scope: ${diff.files.length} files, ${diff.netLines} net lines (${laneInfo.reason})`,
+    `Review: ${review.strategy} | pool=${(review.crossFamilyPool || []).join('/')} (${review.selectionPolicy}, max ${review.maxReworkRounds} rounds, security=${review.adversarialSecurityHarness})`,
     `Active tasks: ${activeTasks.length === 0 ? 'none' : activeTasks.map((t) => `${t.slug}[${t.status}/${t.epistemic || 'WIP'}]`).join(', ')}`,
     `Next: ${nextStep}`
   ];
@@ -329,11 +335,44 @@ async function cmdEval(args) {
   throw new Error(`Unknown eval subcommand "${sub}". Expected: smoke | setup <dir> | score <dir>`);
 }
 
+function cmdPrune(args) {
+  if (args.apply && args['dry-run']) {
+    throw new Error('Conflicting options: cannot combine --apply and --dry-run on ystack prune');
+  }
+  const targetDir = path.resolve(args.dir || args._[1] || process.cwd());
+  const res = runPrune(targetDir, {
+    apply: Boolean(args.apply),
+    strict: Boolean(args.strict),
+    asOf: typeof args['as-of'] === 'string' ? args['as-of'] : undefined
+  });
+
+  if (args.json) {
+    console.log(JSON.stringify(res, null, 2));
+    return res.ok ? 0 : 1;
+  }
+
+  console.log(`ystack prune (${res.dir})${res.apply ? ' [apply]' : ' [audit]'}${res.strict ? ' [strict]' : ''}`);
+  if (res.findings.length === 0) {
+    console.log('  0 findings');
+  } else {
+    for (const f of res.findings) {
+      console.log(`  [${f.category}] (${f.severity}${f.autoCleanable ? ', auto-cleanable' : ''}) ${f.path}: ${f.message}`);
+    }
+  }
+  for (const a of res.applied) {
+    console.log(`  APPLIED [${a.category}] ${a.path}: ${a.action}`);
+  }
+  console.log(res.ok ? 'PRUNE: PASS' : 'PRUNE: FAIL');
+  return res.ok ? 0 : 1;
+}
+
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
-  const cmd = args._[0] || 'help';
+  const rawArgv = process.argv.slice(2);
+  const wantsJson = rawArgv.includes('--json') || rawArgv.includes('--json=true');
 
   try {
+    const args = parseArgs(rawArgv);
+    const cmd = args._[0] || 'help';
     let code = 0;
     switch (cmd) {
       case 'init': code = cmdInit(args); break;
@@ -344,6 +383,7 @@ async function main() {
       case 'vet': code = cmdVet(args); break;
       case 'check': code = cmdCheck(args); break;
       case 'eval': code = await cmdEval(args); break;
+      case 'prune': code = cmdPrune(args); break;
       case 'help':
       case '--help':
       case '-h':
@@ -351,13 +391,21 @@ async function main() {
         code = 0;
         break;
       default:
-        console.error(`Unknown command: ${cmd}`);
-        printHelp();
+        if (args.json) {
+          console.log(JSON.stringify({ ok: false, error: `Unknown command: ${cmd}` }, null, 2));
+        } else {
+          console.error(`Unknown command: ${cmd}`);
+          printHelp();
+        }
         code = 1;
     }
     process.exit(code);
   } catch (err) {
-    console.error(`Error: ${err.message}`);
+    if (wantsJson) {
+      console.log(JSON.stringify({ ok: false, error: err.message }, null, 2));
+    } else {
+      console.error(`Error: ${err.message}`);
+    }
     process.exit(1);
   }
 }
