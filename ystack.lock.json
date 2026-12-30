@@ -4,7 +4,7 @@
   "policy": {
     "requireCommitPin": true,
     "allowNetworkScripts": false,
-    "note": "Only entries with verified=true carry an audited 40-hex commit SHA. Entries with verified=false and commit=null require a pinned commit SHA via `ystack vet` before remote fetch."
+    "note": "100% of listed upstreams MUST carry verified=true and an audited 40-hex commit SHA. Use `ystack fetch` to vet and cache pinned upstreams locally before sync."
   },
   "upstreams": {
     "emilkowalski/skills": {
@@ -16,94 +16,14 @@
         {
           "name": "break-ui",
           "pack": "web",
+          "rawPath": "skills/break-ui/SKILL.md",
           "overlay": "overlays/web/break-ui.overlay.json"
         }
       ],
       "audit": {
         "auditedAt": "2026-12-30",
         "networkScripts": false,
-        "notes": "Verified MIT commit SHA from local upstream mirror; declarative overlay trims frontmatter <= 300 B."
-      }
-    },
-    "poteto/pstack": {
-      "repo": "https://github.com/poteto/pstack",
-      "license": "MIT",
-      "verified": false,
-      "commit": null,
-      "skills": [
-        { "name": "reframe", "pack": "core-shortcuts", "overlay": "overlays/pstack/reframe.overlay.json" },
-        { "name": "sharpen", "pack": "core-shortcuts", "overlay": "overlays/pstack/sharpen.overlay.json" },
-        { "name": "bro", "pack": "core-shortcuts", "overlay": "overlays/pstack/bro.overlay.json" },
-        { "name": "how", "pack": "core-shortcuts", "overlay": "overlays/pstack/how.overlay.json" },
-        { "name": "why", "pack": "core-shortcuts", "overlay": "overlays/pstack/why.overlay.json" },
-        { "name": "teach", "pack": "core-shortcuts", "overlay": "overlays/pstack/teach.overlay.json" },
-        { "name": "ketchup", "pack": "core-shortcuts", "overlay": "overlays/pstack/ketchup.overlay.json" },
-        { "name": "blast-radius", "pack": "core-shortcuts", "overlay": "overlays/pstack/blast-radius.overlay.json" },
-        { "name": "interrogate", "pack": "core-shortcuts", "overlay": "overlays/pstack/interrogate.overlay.json" },
-        { "name": "unslop", "pack": "core-shortcuts", "overlay": "overlays/pstack/unslop.overlay.json" },
-        { "name": "no-prose", "pack": "core-shortcuts", "overlay": "overlays/pstack/no-prose.overlay.json" },
-        { "name": "create-verification-skill", "pack": "core-shortcuts", "overlay": "overlays/pstack/create-verification-skill.overlay.json" },
-        { "name": "create-formal-verification-skill", "pack": "formal", "overlay": "overlays/formal/create-formal-verification-skill.overlay.json" }
-      ],
-      "audit": {
-        "auditedAt": null,
-        "networkScripts": false,
-        "notes": "Pending upstream 40-hex commit SHA pin; ketchup-video explicitly dropped in ystack.json."
-      }
-    },
-    "pbakaus/impeccable": {
-      "repo": "https://github.com/pbakaus/impeccable",
-      "license": "Apache-2.0",
-      "verified": false,
-      "commit": null,
-      "disableNetworkAutoDownload": true,
-      "skills": [
-        {
-          "name": "impeccable",
-          "pack": "web",
-          "overlay": "overlays/web/impeccable.overlay.json"
-        }
-      ],
-      "audit": {
-        "auditedAt": null,
-        "networkScripts": false,
-        "notes": "Pending upstream 40-hex commit SHA pin; overlay enforces disableNetworkAutoDownload=true and fm <= 300 B."
-      }
-    },
-    "revyl/revyl-cli": {
-      "repo": "https://github.com/revyl/revyl-cli",
-      "license": "MIT",
-      "verified": false,
-      "commit": null,
-      "skills": [
-        {
-          "name": "revyl-cli",
-          "pack": "mobile",
-          "overlay": "overlays/mobile/revyl-cli.overlay.json"
-        }
-      ],
-      "audit": {
-        "auditedAt": null,
-        "networkScripts": false,
-        "notes": "Pending upstream 40-hex commit SHA pin; mobile pack optional."
-      }
-    },
-    "expo/skills": {
-      "repo": "https://github.com/expo/skills",
-      "license": "MIT",
-      "verified": false,
-      "commit": null,
-      "skills": [
-        {
-          "name": "expo-ui",
-          "pack": "mobile",
-          "overlay": "overlays/mobile/expo-ui.overlay.json"
-        }
-      ],
-      "audit": {
-        "auditedAt": null,
-        "networkScripts": false,
-        "notes": "Pending upstream 40-hex commit SHA pin; mobile pack optional."
+        "notes": "Verified MIT commit SHA; declarative overlay trims frontmatter <= 300 B."
       }
     }
   }

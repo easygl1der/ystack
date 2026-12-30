@@ -75,7 +75,7 @@ export function applyOverlay(overlay, upstreamRaw = null) {
   if (overlay.disableNetworkAutoDownload) {
     const patterns = overlay.stripPatterns || [];
     for (const pat of patterns) {
-      body = body.replace(new RegExp(pat, 'gi'), '<!-- stripped by ystack overlay: network auto-download disabled -->');
+      body = body.replace(new RegExp(pat, 'gi'), '[stripped by ystack overlay: network auto-download disabled]');
     }
   }
 
@@ -165,7 +165,8 @@ export function resolveSkillsForProfile(repoRoot, profile = 'cli', options = {})
         else if (ent.isFile() && ent.name.endsWith('.overlay.json')) {
           const ov = JSON.parse(fs.readFileSync(full, 'utf8'));
           validateSkillName(ov.skill);
-          overlayIndex.set(ov.skill, ov);
+          const ovPack = ov.pack || path.basename(path.dirname(full));
+          overlayIndex.set(`${ovPack}/${ov.skill}`, ov);
         }
       }
     }
@@ -181,7 +182,7 @@ export function resolveSkillsForProfile(repoRoot, profile = 'cli', options = {})
       const packDir = path.join(repoRoot, 'packs', pack, skillName);
       const packFile = path.join(packDir, 'SKILL.md');
 
-      if (fs.existsSync(coreFile)) {
+      if (pack === 'core-elemental' && fs.existsSync(coreFile)) {
         const content = fs.readFileSync(coreFile, 'utf8');
         rendered.push({
           skill: skillName,
@@ -201,10 +202,10 @@ export function resolveSkillsForProfile(repoRoot, profile = 'cli', options = {})
           references: collectSkillReferences(packDir),
           renderedHash: sha256(content)
         });
-      } else if (overlayIndex.has(skillName)) {
+      } else if (overlayIndex.has(`${pack}/${skillName}`)) {
         const cachedUpstream = path.join(upstreamCacheDir, skillName, 'SKILL.md');
         const upstreamRaw = fs.existsSync(cachedUpstream) ? fs.readFileSync(cachedUpstream, 'utf8') : null;
-        const out = applyOverlay(overlayIndex.get(skillName), upstreamRaw);
+        const out = applyOverlay(overlayIndex.get(`${pack}/${skillName}`), upstreamRaw);
         rendered.push({
           skill: skillName,
           source: 'overlay',
@@ -214,7 +215,7 @@ export function resolveSkillsForProfile(repoRoot, profile = 'cli', options = {})
           renderedHash: out.renderedHash
         });
       } else {
-        throw new Error(`Skill "${skillName}" in pack "${pack}" not found in core/, packs/${pack}/, or overlays/`);
+        throw new Error(`Skill "${skillName}" in pack "${pack}" not found in ${pack === 'core-elemental' ? `core/${skillName}, ` : ''}packs/${pack}/${skillName}, or overlays/${pack}/`);
       }
     }
   }

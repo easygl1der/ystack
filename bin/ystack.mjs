@@ -9,6 +9,7 @@ import { syncSkills } from '../adapters/project-symlinks.mjs';
 import { emitHooks } from '../adapters/hooks-emit.mjs';
 import { vetDirectory } from '../adapters/vet-upstream.mjs';
 import { runPrune } from '../adapters/prune-hygiene.mjs';
+import { fetchUpstreams } from '../adapters/fetch-upstream.mjs';
 import { setupFixtures } from '../evals/setup-fixtures.mjs';
 import { scoreWorkspace } from '../evals/score-probes.mjs';
 import {
@@ -26,7 +27,7 @@ const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 const BOOLEAN_FLAGS = new Set(['force', 'strict', 'dry-run', 'json', 'help', 'apply']);
-const VALUE_FLAGS = new Set(['dir', 'profile', 'targets', 'dest', 'out', 'as-of']);
+const VALUE_FLAGS = new Set(['dir', 'profile', 'targets', 'dest', 'out', 'as-of', 'skill', 'local-fixture']);
 
 function parseBoolValue(val) {
   if (typeof val === 'boolean') return val;
@@ -95,11 +96,12 @@ export function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`ystack v1.2.0 — Elemental, Orca-native multi-harness personal multi-agent OS
+  console.log(`ystack v2.0.0 — Elemental, multi-harness personal multi-agent OS
 
 Usage:
   ystack init   [--profile elemental|visual|cli|web|mobile|full] [--dir <path>]
   ystack status [--dir <path>] [--json]
+  ystack fetch  [--dry-run] [--skill <name>] [--local-fixture <dir>]
   ystack sync   [--profile elemental|visual|cli|web|mobile|full] [--dry-run] [--targets antigravity,claude,codex,cursor] [--dest <dir>]
   ystack hooks  [--dry-run] [--dest <dir>]
   ystack doctor [--dir <path>] [--strict]
@@ -174,7 +176,7 @@ function cmdStatus(args) {
 
   let nextStep = 'Clean tree — start with empirical-research, design-principles, or a Fast Lane edit.';
   if (laneInfo.lane === 'full') {
-    nextStep = 'Full Lane active — run static checks, blast-radius proof, and 1-shot cross-family blind review before shipping.';
+    nextStep = 'Full Lane active — run static checks, impact/blast-radius proof, and 1-shot cross-family blind review before shipping.';
   } else if (laneInfo.lane === 'standard') {
     nextStep = 'Standard Lane active — run targeted verification and 1 fresh blind reviewer before merging.';
   } else if (diff.files.length > 0) {
@@ -341,6 +343,19 @@ async function cmdEval(args) {
   throw new Error(`Unknown eval subcommand "${sub}". Expected: smoke | setup <dir> | score <dir>`);
 }
 
+async function cmdFetch(args) {
+  const res = await fetchUpstreams(REPO_ROOT, {
+    dryRun: Boolean(args['dry-run']),
+    skill: typeof args.skill === 'string' ? args.skill : undefined,
+    localFixture: typeof args['local-fixture'] === 'string' ? args['local-fixture'] : undefined
+  });
+  console.log(`ystack fetch${res.dryRun ? ' [DRY RUN]' : ''} (${res.count} pinned upstream skill(s))`);
+  for (const r of res.results) {
+    console.log(`  - ${r.skill} (${r.upstream}@${r.commit.slice(0, 7)}) -> ${r.dest} [${r.status}]`);
+  }
+  return 0;
+}
+
 function cmdPrune(args) {
   if (args.apply && args['dry-run']) {
     throw new Error('Conflicting options: cannot combine --apply and --dry-run on ystack prune');
@@ -383,6 +398,7 @@ async function main() {
     switch (cmd) {
       case 'init': code = cmdInit(args); break;
       case 'status': code = cmdStatus(args); break;
+      case 'fetch': code = await cmdFetch(args); break;
       case 'sync': code = cmdSync(args); break;
       case 'hooks': code = cmdHooks(args); break;
       case 'doctor': code = cmdDoctor(args); break;

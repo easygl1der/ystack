@@ -1,10 +1,8 @@
 {
   "schemaVersion": 1,
   "name": "ystack",
-  "version": "1.2.0",
-  "drop": [
-    "ketchup-video"
-  ],
+  "version": "2.0.0",
+  "drop": [],
   "budgets": {
     "coreSkillFmMaxBytes": 260,
     "optionalSkillFmMaxBytes": 249,
@@ -12,10 +10,10 @@
     "profileMaxRenderedBytes": {
       "elemental": 2000,
       "visual": 2500,
-      "cli": 6000,
-      "web": 8000,
-      "mobile": 8000,
-      "full": 12000
+      "cli": 4000,
+      "web": 5000,
+      "mobile": 5000,
+      "full": 6000
     }
   },
   "security": {
@@ -54,33 +52,21 @@
       "project-goals",
       "empirical-research"
     ],
-    "core-shortcuts": [
+    "shortcuts": [
       "reframe",
       "sharpen",
-      "bro",
       "how",
       "why",
       "teach",
-      "ketchup",
-      "blast-radius",
-      "interrogate",
-      "unslop",
       "no-prose",
-      "create-verification-skill"
+      "blast-radius",
+      "interrogate"
     ],
     "visual": [
       "visualize"
     ],
     "web": [
-      "impeccable",
       "break-ui"
-    ],
-    "mobile": [
-      "revyl-cli",
-      "expo-ui"
-    ],
-    "formal": [
-      "create-formal-verification-skill"
     ]
   },
   "profiles": {
@@ -93,27 +79,24 @@
     ],
     "cli": [
       "core-elemental",
-      "core-shortcuts"
+      "shortcuts"
     ],
     "web": [
       "core-elemental",
-      "core-shortcuts",
+      "shortcuts",
       "visual",
       "web"
     ],
     "mobile": [
       "core-elemental",
-      "core-shortcuts",
-      "visual",
-      "mobile"
+      "shortcuts",
+      "visual"
     ],
     "full": [
       "core-elemental",
-      "core-shortcuts",
+      "shortcuts",
       "visual",
-      "web",
-      "mobile",
-      "formal"
+      "web"
     ]
   }
 }

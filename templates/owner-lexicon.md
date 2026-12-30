@@ -10,4 +10,4 @@ Recommended: store your personal copy in `.ystack/owner-lexicon.md` (gitignored)
 ## Resolution Rules
 1. Match unambiguous high-confidence entries silently and act on the intended term.
 2. If an entry is ambiguous across two valid meanings, confirm in one short sentence before taking an irreversible action.
-3. When a new recurring mishearing appears twice, `y-gate` appends a row here instead of expanding system prompts.
+3. When a new recurring mishearing appears twice, append a row here during periodic hygiene/pruning instead of expanding system prompts.
