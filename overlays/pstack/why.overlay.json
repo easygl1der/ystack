@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "skill": "why",
+  "upstream": "poteto/pstack",
+  "pack": "core-shortcuts",
+  "frontmatter": {
+    "name": "why",
+    "description": "Explain design rationale, tradeoffs, regressions, and historical decisions with cited commits, ADRs, or principles."
+  },
+  "stripFrontmatterKeys": ["disable-model-invocation"],
+  "maxFrontmatterBytes": 300,
+  "disableNetworkAutoDownload": true,
+  "bodyFallback": "# why\n\nInspect git history, ADRs, and PRINCIPLES.md to explain why a design exists and what alternatives were rejected.\n"
+}

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "skill": "interrogate",
+  "upstream": "poteto/pstack",
+  "pack": "core-shortcuts",
+  "frontmatter": {
+    "name": "interrogate",
+    "description": "Adversarial multi-model review that tries to break a diff or design; only findings backed by a real reproduction survive."
+  },
+  "stripFrontmatterKeys": ["disable-model-invocation"],
+  "maxFrontmatterBytes": 300,
+  "disableNetworkAutoDownload": true,
+  "bodyFallback": "# interrogate\n\nAttack the diff from security, edge-case, and concurrency angles in a fresh cross-model context; drop unproven speculation.\n"
+}

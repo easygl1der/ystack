@@ -1,0 +1,38 @@
+{
+  "name": "ystack",
+  "version": "0.1.0",
+  "description": "Orca-native, multi-harness personal multi-agent operating system (MIT, zero runtime dependencies).",
+  "type": "module",
+  "license": "MIT",
+  "author": "Yihua",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/easygl1der/ystack.git"
+  },
+  "bin": {
+    "ystack": "./bin/ystack.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "doctor": "node bin/ystack.mjs doctor --strict",
+    "vet": "node bin/ystack.mjs vet .",
+    "check": "node bin/ystack.mjs check ."
+  },
+  "files": [
+    "bin/",
+    "core/",
+    "overlays/",
+    "adapters/",
+    "tools/",
+    "templates/",
+    "ystack.json",
+    "ystack.lock.json",
+    "README.md",
+    "ARCHITECTURE.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ]
+}

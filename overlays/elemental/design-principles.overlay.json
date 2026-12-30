@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "skill": "design-principles",
+  "upstream": "frankchu91/elemental-agent-skills",
+  "pack": "core-meta",
+  "frontmatter": {
+    "name": "design-principles",
+    "description": "Apply and maintain durable project PRINCIPLES.md (P1..Pn) to resolve tradeoffs consistently before architecture or UI choices."
+  },
+  "stripFrontmatterKeys": ["disable-model-invocation"],
+  "maxFrontmatterBytes": 300,
+  "disableNetworkAutoDownload": true,
+  "bodyFallback": "# design-principles\n\nLoad `PRINCIPLES.md` before proposing tradeoffs. When two principles conflict, the earlier `P<n>` wins. Verify structure with `ystack check`.\n"
+}

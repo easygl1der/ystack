@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "skill": "teach",
+  "upstream": "poteto/pstack",
+  "pack": "core-shortcuts",
+  "frontmatter": {
+    "name": "teach",
+    "description": "Walk the user through a subsystem, diff, or concept clearly from mental model to concrete code examples."
+  },
+  "stripFrontmatterKeys": ["disable-model-invocation"],
+  "maxFrontmatterBytes": 300,
+  "disableNetworkAutoDownload": true,
+  "bodyFallback": "# teach\n\nStart with the 3-line mental model, show a Mermaid diagram if helpful, then link concrete files and invariants.\n"
+}

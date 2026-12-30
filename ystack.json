@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "name": "ystack",
+  "version": "0.1.0",
+  "drop": [
+    "ketchup-video"
+  ],
+  "budgets": {
+    "coreSkillFmMaxBytes": 260,
+    "perSkillFmMaxBytes": 300,
+    "profileMaxRenderedBytes": {
+      "cli": 12000,
+      "web": 16000,
+      "mobile": 16000,
+      "full": 24000
+    }
+  },
+  "security": {
+    "requireCommitPin": true,
+    "allowNetworkScripts": false,
+    "allowedLicenses": [
+      "MIT",
+      "Apache-2.0",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "ISC"
+    ]
+  },
+  "targets": {
+    "antigravity": "~/.gemini/skills",
+    "claude": "~/.claude/skills",
+    "codex": "~/.codex/skills",
+    "cursor": "~/.cursor/skills"
+  },
+  "forbiddenTargets": [
+    "~/.agents/skills"
+  ],
+  "packs": {
+    "core-owned": [
+      "y-init",
+      "y-help",
+      "y-lane",
+      "y-discover",
+      "y-research",
+      "y-taste",
+      "y-options",
+      "y-orca",
+      "y-verify-factory",
+      "y-swarm",
+      "y-gate",
+      "y-climb",
+      "y-stakeholder"
+    ],
+    "core-meta": [
+      "design-principles",
+      "project-goals",
+      "empirical-research"
+    ],
+    "core-shortcuts": [
+      "reframe",
+      "sharpen",
+      "bro",
+      "how",
+      "why",
+      "teach",
+      "ketchup",
+      "blast-radius",
+      "interrogate",
+      "unslop"
+    ],
+    "web": [
+      "impeccable",
+      "break-ui"
+    ],
+    "mobile": [
+      "revyl-cli",
+      "expo-ui"
+    ],
+    "formal": []
+  },
+  "profiles": {
+    "cli": [
+      "core-owned",
+      "core-meta",
+      "core-shortcuts"
+    ],
+    "web": [
+      "core-owned",
+      "core-meta",
+      "core-shortcuts",
+      "web"
+    ],
+    "mobile": [
+      "core-owned",
+      "core-meta",
+      "core-shortcuts",
+      "mobile"
+    ],
+    "full": [
+      "core-owned",
+      "core-meta",
+      "core-shortcuts",
+      "web",
+      "mobile",
+      "formal"
+    ]
+  }
+}

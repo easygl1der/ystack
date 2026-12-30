@@ -1,0 +1,227 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { applyOverlay } from './project-symlinks.mjs';
+
+const SECRET_PATTERNS = [
+  { name: 'private-key', re: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
+  { name: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/ },
+  { name: 'github-pat', re: /\bgh[pousr]_[A-Za-z0-9_]{36,}\b/ },
+  { name: 'slack-token', re: /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/ },
+  { name: 'openai-key', re: /\bsk-(?:proj-)?[A-Za-z0-9]{32,}\b/ }
+];
+
+export function extractFrontmatter(markdown) {
+  const m = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (!m) return null;
+  const fullBlock = m[0].trimEnd();
+  const body = m[1];
+  const fields = {};
+  for (const line of body.split(/\r?\n/)) {
+    const kv = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+    if (kv) {
+      fields[kv[1].trim()] = kv[2].trim();
+    }
+  }
+  return {
+    raw: fullBlock,
+    bytes: Buffer.byteLength(fullBlock, 'utf8'),
+    fields
+  };
+}
+
+function walkFiles(dir, ignoreDirs = new Set(['.git', 'node_modules', '.ystack'])) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, ent.name);
+    if (ent.isSymbolicLink()) {
+      out.push({ path: full, isSymlink: true });
+      continue;
+    }
+    if (ent.isDirectory()) {
+      if (ignoreDirs.has(ent.name)) continue;
+      out.push(...walkFiles(full, ignoreDirs));
+    } else if (ent.isFile()) {
+      out.push({ path: full, isSymlink: false });
+    }
+  }
+  return out;
+}
+
+export function listOverlays(repoRoot) {
+  const overlayRoot = path.join(repoRoot, 'overlays');
+  if (!fs.existsSync(overlayRoot)) return [];
+  const results = [];
+  for (const f of walkFiles(overlayRoot)) {
+    if (!f.isSymlink && f.path.endsWith('.overlay.json')) {
+      results.push(f.path);
+    }
+  }
+  return results.sort();
+}
+
+export function runDoctor(repoRoot, options = {}) {
+  const strict = Boolean(options.strict);
+  const errors = [];
+  const warnings = [];
+
+  const configPath = path.join(repoRoot, 'ystack.json');
+  if (!fs.existsSync(configPath)) {
+    return {
+      ok: false,
+      errors: [`Missing ystack.json at ${configPath}`],
+      warnings,
+      coreSkills: [],
+      overlaySkills: [],
+      profileBudgets: {}
+    };
+  }
+
+  const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  const coreMax = config.budgets?.coreSkillFmMaxBytes ?? 260;
+  const perSkillMax = config.budgets?.perSkillFmMaxBytes ?? 300;
+  const dropped = new Set(config.drop || []);
+
+  if (!dropped.has('ketchup-video')) {
+    errors.push('ystack.json must explicitly drop "ketchup-video"');
+  }
+
+  const seenNames = new Map();
+  const coreSkills = [];
+  const coreDir = path.join(repoRoot, 'core');
+
+  if (!fs.existsSync(coreDir)) {
+    errors.push('Missing core/ directory');
+  } else {
+    const dirs = fs.readdirSync(coreDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
+      .sort();
+
+    for (const dirName of dirs) {
+      if (dropped.has(dirName)) {
+        errors.push(`Dropped skill "${dirName}" must not exist in core/`);
+      }
+      const skillFile = path.join(coreDir, dirName, 'SKILL.md');
+      if (!fs.existsSync(skillFile)) {
+        errors.push(`Missing SKILL.md in core/${dirName}`);
+        continue;
+      }
+      const content = fs.readFileSync(skillFile, 'utf8');
+      const fm = extractFrontmatter(content);
+      if (!fm) {
+        errors.push(`core/${dirName}/SKILL.md: missing YAML frontmatter`);
+        continue;
+      }
+      const skillName = fm.fields.name || dirName;
+      if (skillName !== dirName) {
+        errors.push(`core/${dirName}/SKILL.md: frontmatter name "${skillName}" != directory "${dirName}"`);
+      }
+      if (fm.fields['disable-model-invocation'] === 'true') {
+        errors.push(`core/${dirName}/SKILL.md: disable-model-invocation: true is prohibited`);
+      }
+      if (fm.bytes > coreMax) {
+        errors.push(`core/${dirName}/SKILL.md: frontmatter ${fm.bytes} B exceeds ${coreMax} B`);
+      }
+      if (seenNames.has(skillName)) {
+        errors.push(`Duplicate skill name "${skillName}" (${seenNames.get(skillName)} and core/${dirName})`);
+      } else {
+        seenNames.set(skillName, `core/${dirName}`);
+      }
+      coreSkills.push({ name: skillName, fmBytes: fm.bytes, path: `core/${dirName}/SKILL.md` });
+    }
+
+    const declaredCore = new Set(config.packs?.['core-owned'] || []);
+    for (const name of declaredCore) {
+      if (!seenNames.has(name)) {
+        errors.push(`ystack.json declares core-owned skill "${name}" but core/${name}/SKILL.md is missing`);
+      }
+    }
+    for (const s of coreSkills) {
+      if (!declaredCore.has(s.name)) {
+        warnings.push(`core/${s.name} is not listed in ystack.json packs.core-owned`);
+      }
+    }
+  }
+
+  const overlaySkills = [];
+  for (const overlayPath of listOverlays(repoRoot)) {
+    const rel = path.relative(repoRoot, overlayPath);
+    const overlay = JSON.parse(fs.readFileSync(overlayPath, 'utf8'));
+    if (dropped.has(overlay.skill)) {
+      errors.push(`Dropped skill "${overlay.skill}" must not have an overlay (${rel})`);
+    }
+    const rendered = applyOverlay(overlay);
+    const fm = extractFrontmatter(rendered.content);
+    if (!fm) {
+      errors.push(`${rel}: rendered SKILL.md missing frontmatter`);
+      continue;
+    }
+    if (fm.fields['disable-model-invocation'] === 'true') {
+      errors.push(`${rel}: rendered SKILL.md has disable-model-invocation: true`);
+    }
+    if (fm.bytes > perSkillMax) {
+      errors.push(`${rel}: rendered frontmatter ${fm.bytes} B exceeds ${perSkillMax} B`);
+    }
+    if (seenNames.has(overlay.skill)) {
+      errors.push(`Duplicate skill name "${overlay.skill}" (${seenNames.get(overlay.skill)} and ${rel})`);
+    } else {
+      seenNames.set(overlay.skill, rel);
+    }
+    overlaySkills.push({ name: overlay.skill, fmBytes: fm.bytes, pack: overlay.pack, path: rel });
+  }
+
+  // Compute per-profile rendered frontmatter budgets
+  const skillBytes = new Map();
+  for (const s of coreSkills) skillBytes.set(s.name, s.fmBytes);
+  for (const s of overlaySkills) skillBytes.set(s.name, s.fmBytes);
+
+  const profileBudgets = {};
+  for (const [profileName, packList] of Object.entries(config.profiles || {})) {
+    let totalBytes = 0;
+    let count = 0;
+    for (const pack of packList) {
+      for (const skillName of config.packs?.[pack] || []) {
+        if (!skillBytes.has(skillName)) {
+          errors.push(`Profile "${profileName}" pack "${pack}" references missing skill "${skillName}"`);
+          continue;
+        }
+        totalBytes += skillBytes.get(skillName);
+        count += 1;
+      }
+    }
+    const maxBytes = config.budgets?.profileMaxRenderedBytes?.[profileName] ?? 24000;
+    profileBudgets[profileName] = { count, totalFmBytes: totalBytes, maxBytes };
+    if (totalBytes > maxBytes) {
+      errors.push(`Profile "${profileName}" frontmatter total ${totalBytes} B exceeds budget ${maxBytes} B`);
+    }
+  }
+
+  // Check for broken symlinks and accidental secrets across repo
+  const allEntries = walkFiles(repoRoot);
+  for (const entry of allEntries) {
+    if (entry.isSymlink) {
+      if (!fs.existsSync(entry.path)) {
+        errors.push(`Broken symlink: ${path.relative(repoRoot, entry.path)}`);
+      }
+      continue;
+    }
+    const rel = path.relative(repoRoot, entry.path);
+    const content = fs.readFileSync(entry.path, 'utf8');
+    for (const pat of SECRET_PATTERNS) {
+      if (pat.re.test(content)) {
+        errors.push(`Potential secret (${pat.name}) detected in ${rel}`);
+      }
+    }
+  }
+
+  const ok = errors.length === 0 && (!strict || warnings.length === 0);
+  return {
+    ok,
+    errors,
+    warnings,
+    coreSkills,
+    overlaySkills,
+    profileBudgets
+  };
+}

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "skill": "ketchup",
+  "upstream": "poteto/pstack",
+  "pack": "core-shortcuts",
+  "frontmatter": {
+    "name": "ketchup",
+    "description": "Fast text and Mermaid catch-up summary of recent changes, decisions, and open action items (text-only; video dropped)."
+  },
+  "stripFrontmatterKeys": ["disable-model-invocation"],
+  "maxFrontmatterBytes": 300,
+  "disableNetworkAutoDownload": true,
+  "bodyFallback": "# ketchup\n\nSummarize recent commits, active lanes, and waiting decisions in concise text + optional Mermaid diagram. Never invoke ketchup-video.\n"
+}

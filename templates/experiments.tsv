@@ -1,0 +1,2 @@
+round	hypothesis	change_ref	metric_num	metric_den	metric_value	guardrail_status	verdict	remaining_failure_bucket
+0	baseline	HEAD	0	0	0.00	PASS	baseline	initial_errors

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "skill": "expo-ui",
+  "upstream": "expo/skills",
+  "pack": "mobile",
+  "frontmatter": {
+    "name": "expo-ui",
+    "description": "Build native iOS SwiftUI and Android Jetpack Compose surfaces with @expo/ui controls, sheets, pickers, and grouped forms."
+  },
+  "stripFrontmatterKeys": ["disable-model-invocation"],
+  "maxFrontmatterBytes": 300,
+  "disableNetworkAutoDownload": true,
+  "bodyFallback": "# expo-ui (YStack Mobile Overlay)\n\nPrefer native `@expo/ui` controls for sheets, pickers, toggles, and grouped sections; use virtualized lists for large datasets.\n"
+}

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "skill": "break-ui",
+  "upstream": "emilkowalski/skills",
+  "pack": "web",
+  "frontmatter": {
+    "name": "break-ui",
+    "description": "Stress-test UI with realistic worst-case data (long strings, empty lists, huge/zero numbers, CJK/RTL) at 1440, 390, and 320px."
+  },
+  "stripFrontmatterKeys": ["disable-model-invocation"],
+  "maxFrontmatterBytes": 300,
+  "disableNetworkAutoDownload": true,
+  "bodyFallback": "# break-ui (YStack Web Overlay)\n\nFeed realistic worst-case fixtures into real routes (never synthetic mockups), inspect at `1440px`, `390px`, and `320px`, and report defects worst-first before fixing.\n"
+}

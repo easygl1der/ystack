@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+*.log
+.ystack/active/
+.ystack/rendered/
+.ystack/owner-lexicon.md
+coverage/

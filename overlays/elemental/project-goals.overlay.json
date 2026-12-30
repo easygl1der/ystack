@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "skill": "project-goals",
+  "upstream": "frankchu91/elemental-agent-skills",
+  "pack": "core-meta",
+  "frontmatter": {
+    "name": "project-goals",
+    "description": "Define and verify measurable GOALS.md (G1..Gn) with metric, dated baseline, target, guardrail, and exact command."
+  },
+  "stripFrontmatterKeys": ["disable-model-invocation"],
+  "maxFrontmatterBytes": 300,
+  "disableNetworkAutoDownload": true,
+  "bodyFallback": "# project-goals\n\nMaintain `GOALS.md` with Metric, dated Baseline, Target, Guardrail, and Method. Verify structure with `ystack check`.\n"
+}

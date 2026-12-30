@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "profile": "cli",
+  "ownerLexicon": ".ystack/owner-lexicon.md",
+  "sensitivePaths": [
+    "auth/",
+    "rbac/",
+    "billing/",
+    "payment",
+    "payout",
+    "migrations/",
+    "schema.sql",
+    "secrets/",
+    ".env",
+    "security/"
+  ],
+  "peer_bots": {
+    "radar": null
+  },
+  "verify": {
+    "appDir": ".ystack/verify-app"
+  }
+}

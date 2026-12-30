@@ -1,0 +1,264 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { runDoctor } from '../adapters/check-budget.mjs';
+import { syncSkills } from '../adapters/project-symlinks.mjs';
+import { emitHooks } from '../adapters/hooks-emit.mjs';
+import { vetDirectory } from '../adapters/vet-upstream.mjs';
+import {
+  DEFAULT_SENSITIVE_PATHS,
+  computeLane,
+  detectStackProfile,
+  inspectGitDiff,
+  listActiveTasks,
+  loadProjectConfig
+} from '../tools/ystack-state.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..');
+
+function parseArgs(argv) {
+  const args = { _: [] };
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (token.startsWith('--')) {
+      const key = token.slice(2);
+      const next = argv[i + 1];
+      if (next !== undefined && !next.startsWith('--')) {
+        args[key] = next;
+        i += 1;
+      } else {
+        args[key] = true;
+      }
+    } else {
+      args._.push(token);
+    }
+  }
+  return args;
+}
+
+function printHelp() {
+  console.log(`ystack v0.1.0 — Orca-native multi-harness personal multi-agent OS
+
+Usage:
+  ystack init   [--profile cli|web|mobile] [--dir <path>]
+  ystack status [--dir <path>] [--json]
+  ystack sync   [--profile cli|web|mobile|full] [--dry-run] [--targets antigravity,claude,codex,cursor] [--dest <dir>]
+  ystack hooks  [--dry-run] [--dest <dir>]
+  ystack doctor [--dir <path>] [--strict]
+  ystack vet    <dir>
+  ystack check  [--dir <path>] [--strict]
+  ystack help`);
+}
+
+function cmdInit(args) {
+  const targetDir = path.resolve(args.dir || process.cwd());
+  fs.mkdirSync(targetDir, { recursive: true });
+
+  const profile = typeof args.profile === 'string' ? args.profile : detectStackProfile(targetDir);
+  const templatesDir = path.join(REPO_ROOT, 'templates');
+  const created = [];
+  const skipped = [];
+
+  const copyIfMissing = (srcName, destName = srcName) => {
+    const src = path.join(templatesDir, srcName);
+    const dest = path.join(targetDir, destName);
+    if (fs.existsSync(dest)) {
+      skipped.push(destName);
+      return;
+    }
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+    created.push(destName);
+  };
+
+  const cfgDest = path.join(targetDir, '.ystack.json');
+  if (fs.existsSync(cfgDest)) {
+    skipped.push('.ystack.json');
+  } else {
+    const cfg = JSON.parse(fs.readFileSync(path.join(templatesDir, '.ystack.json'), 'utf8'));
+    cfg.profile = profile;
+    fs.writeFileSync(cfgDest, `${JSON.stringify(cfg, null, 2)}\n`, 'utf8');
+    created.push('.ystack.json');
+  }
+
+  copyIfMissing('PRINCIPLES.md');
+  copyIfMissing('GOALS.md');
+  if (profile === 'web' || profile === 'mobile' || profile === 'full') {
+    copyIfMissing('DESIGN.md');
+  }
+
+  const researchDir = path.join(targetDir, 'docs', 'research');
+  if (!fs.existsSync(researchDir)) {
+    fs.mkdirSync(researchDir, { recursive: true });
+    created.push('docs/research/');
+  }
+
+  console.log(`ystack init (${profile}) in ${targetDir}`);
+  if (created.length) console.log(`  created: ${created.join(', ')}`);
+  if (skipped.length) console.log(`  skipped (kept existing): ${skipped.join(', ')}`);
+  console.log(`  next: run "ystack check --dir ${targetDir}" and "ystack status --dir ${targetDir}"`);
+  return 0;
+}
+
+function cmdStatus(args) {
+  const targetDir = path.resolve(args.dir || process.cwd());
+  const projectCfg = loadProjectConfig(targetDir);
+  const profile = projectCfg?.profile || detectStackProfile(targetDir);
+  const sensitive = projectCfg?.sensitivePaths || DEFAULT_SENSITIVE_PATHS;
+  const diff = inspectGitDiff(targetDir);
+  const laneInfo = computeLane(diff, sensitive);
+  const activeTasks = listActiveTasks(targetDir);
+
+  let nextStep = 'Clean tree — start with y-discover (vague idea), y-research (tool pick), or a Fast Lane edit.';
+  if (laneInfo.lane === 'full') {
+    nextStep = 'Full Lane active — lock 01-brief.md, run blast-radius + Cross-Model interrogate before shipping.';
+  } else if (laneInfo.lane === 'standard') {
+    nextStep = 'Standard Lane active — run targeted verification + 1 fresh blind reviewer before merging.';
+  } else if (diff.files.length > 0) {
+    nextStep = 'Fast Lane active — run targeted test and commit cleanly (0 .ystack/ files needed).';
+  }
+
+  const payload = {
+    dir: targetDir,
+    profile,
+    lane: laneInfo.lane,
+    autoEscalated: laneInfo.autoEscalated,
+    reason: laneInfo.reason,
+    sensitiveHits: laneInfo.sensitiveHits,
+    diffFiles: diff.files.length,
+    netLines: diff.netLines,
+    activeTasks: activeTasks.map((t) => ({ slug: t.slug, status: t.status, epistemic: t.epistemic || 'WIP' })),
+    nextStep
+  };
+
+  if (args.json) {
+    console.log(JSON.stringify(payload, null, 2));
+    return 0;
+  }
+
+  const lines = [
+    `YStack Status | profile=${profile} | lane=${laneInfo.lane.toUpperCase()}${laneInfo.autoEscalated ? ' (auto-escalated)' : ''}`,
+    `Scope: ${diff.files.length} files, ${diff.netLines} net lines (${laneInfo.reason})`,
+    `Active tasks: ${activeTasks.length === 0 ? 'none' : activeTasks.map((t) => `${t.slug}[${t.status}/${t.epistemic || 'WIP'}]`).join(', ')}`,
+    `Next: ${nextStep}`
+  ];
+  console.log(lines.join('\n'));
+  return 0;
+}
+
+function cmdSync(args) {
+  const profile = typeof args.profile === 'string' ? args.profile : 'cli';
+  const dryRun = Boolean(args['dry-run']);
+  const force = Boolean(args.force);
+  const targets = typeof args.targets === 'string'
+    ? args.targets.split(',').map((s) => s.trim()).filter(Boolean)
+    : undefined;
+  const dest = typeof args.dest === 'string' ? args.dest : undefined;
+
+  const res = syncSkills(REPO_ROOT, { profile, dryRun, force, targets, dest });
+  console.log(`ystack sync (${res.profile})${res.dryRun ? ' [DRY RUN]' : ''}`);
+  console.log(`  active dir: ${res.activeDir}`);
+  console.log(`  skills materialized: ${res.skillCount}`);
+  for (const t of res.targets) {
+    console.log(`  target ${t.target}: ${t.dir} (${res.skillCount} per-skill symlinks)`);
+  }
+  for (const w of res.warnings || []) {
+    console.warn(`  WARNING: ${w}`);
+  }
+  return 0;
+}
+
+function cmdHooks(args) {
+  const dryRun = Boolean(args['dry-run']);
+  const dest = typeof args.dest === 'string' ? args.dest : undefined;
+  const res = emitHooks({ dryRun, dest });
+  console.log(`ystack hooks${res.dryRun ? ' [DRY RUN]' : ''} (${res.ruleCount} canonical safety rules)`);
+  for (const out of res.outputs) {
+    console.log(`  ${out.harness}: ${out.path}`);
+  }
+  return 0;
+}
+
+function cmdDoctor(args) {
+  const targetDir = path.resolve(args.dir || REPO_ROOT);
+  const strict = Boolean(args.strict);
+  const report = runDoctor(targetDir, { strict });
+
+  console.log(`ystack doctor (${targetDir})${strict ? ' [strict]' : ''}`);
+  console.log(`Core skills (${report.coreSkills.length}, max 260 B fm):`);
+  for (const s of report.coreSkills) {
+    console.log(`  - ${s.name}: ${s.fmBytes} B`);
+  }
+  console.log(`Overlay skills (${report.overlaySkills.length}, max 300 B fm):`);
+  for (const s of report.overlaySkills) {
+    console.log(`  - ${s.name} [${s.pack}]: ${s.fmBytes} B`);
+  }
+  console.log('Profile rendered frontmatter budgets:');
+  for (const [p, info] of Object.entries(report.profileBudgets)) {
+    console.log(`  - ${p}: ${info.count} skills, ${info.totalFmBytes} B / ${info.maxBytes} B`);
+  }
+  for (const w of report.warnings) console.log(`WARNING: ${w}`);
+  for (const e of report.errors) console.error(`ERROR: ${e}`);
+  console.log(report.ok ? 'DOCTOR: PASS' : 'DOCTOR: FAIL');
+  return report.ok ? 0 : 1;
+}
+
+function cmdVet(args) {
+  const dir = args._[1] || args.dir || '.';
+  const res = vetDirectory(dir);
+  console.log(`ystack vet (${res.dir})`);
+  console.log(`  license: ${res.license || 'NONE'} | files scanned: ${res.filesScanned}`);
+  for (const f of res.findings) {
+    console.error(`  [${f.gate}] ${f.file}: ${f.message}`);
+  }
+  console.log(res.ok ? 'VET: PASS' : 'VET: FAIL');
+  return res.ok ? 0 : 1;
+}
+
+function cmdCheck(args) {
+  const targetDir = path.resolve(args.dir || args._[1] || process.cwd());
+  const elementalPy = path.join(REPO_ROOT, 'tools', 'elemental.py');
+  const pyArgs = [elementalPy, 'check', targetDir];
+  if (args.strict) pyArgs.push('--strict');
+  if (typeof args['as-of'] === 'string') pyArgs.push('--as-of', args['as-of']);
+  const run = spawnSync('python3', pyArgs, { stdio: 'inherit' });
+  return run.status ?? 1;
+}
+
+function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const cmd = args._[0] || 'help';
+
+  try {
+    let code = 0;
+    switch (cmd) {
+      case 'init': code = cmdInit(args); break;
+      case 'status': code = cmdStatus(args); break;
+      case 'sync': code = cmdSync(args); break;
+      case 'hooks': code = cmdHooks(args); break;
+      case 'doctor': code = cmdDoctor(args); break;
+      case 'vet': code = cmdVet(args); break;
+      case 'check': code = cmdCheck(args); break;
+      case 'help':
+      case '--help':
+      case '-h':
+        printHelp();
+        code = 0;
+        break;
+      default:
+        console.error(`Unknown command: ${cmd}`);
+        printHelp();
+        code = 1;
+    }
+    process.exit(code);
+  } catch (err) {
+    console.error(`Error: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+main();

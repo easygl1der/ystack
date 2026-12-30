@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "skill": "how",
+  "upstream": "poteto/pstack",
+  "pack": "core-shortcuts",
+  "frontmatter": {
+    "name": "how",
+    "description": "Explain runtime behavior, code architecture, and module ownership with concrete file and symbol citations."
+  },
+  "stripFrontmatterKeys": ["disable-model-invocation"],
+  "maxFrontmatterBytes": 300,
+  "disableNetworkAutoDownload": true,
+  "bodyFallback": "# how\n\nTrace the real execution path across files and symbols; separate verified code facts from inference.\n"
+}
