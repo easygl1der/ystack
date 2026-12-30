@@ -7,7 +7,7 @@
 
 ## 1. Why YStack Uses 4 Elemental Core Skills + Honest Owned Packs
 
-In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md)), the 13-skill stack finished dead last (`10.0/20`) while the **Elemental Pack** won `#1 (15.0/20)`. YStack v2.0.0 keeps `core/` strictly at **4 elemental skills (`846 B`, `< 1,000 B`)** by adding the thin `orchestrate` meta-router (with delegation rules in on-demand `references/delegation.md`), ships **9 self-contained optional pack skills** (`packs/shortcuts/` + `packs/visual/visualize`, 0 hollow stubs), and limits `overlays/` + `ystack.lock.json` strictly to **100% verified 40-hex commit-pinned upstreams** fetched & vetted via `ystack fetch`.
+In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md)), the 13-skill stack finished dead last (`10.0/20`) while the **Elemental Pack** won `#1 (15.0/20)`. YStack v2.0.0 keeps `core/` strictly at **4 elemental skills (`821 B`, `<= 1,000 B` ceiling)** by adding the thin `orchestrate` meta-router (with delegation rules in on-demand `references/delegation.md`), ships **9 self-contained optional pack skills** (`packs/shortcuts/` + `packs/visual/visualize`, 0 hollow stubs), and limits `overlays/` + `ystack.lock.json` strictly to **100% verified 40-hex commit-pinned upstreams** fetched & vetted via `ystack fetch`.
 
 ### Poteto's 7 Layers of Determinism (The Organizing Spine)
 
@@ -19,15 +19,15 @@ In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RES
 | **L4** | **Formal Methods** | Optional formal invariants/contracts for critical state machines |
 | **L5** | **Runtime Guards** | Fail-closed `adapters/ystack-guard.mjs` (`PreToolUse`), unioned sensitive paths, fail-closed `ystack fetch` vetting |
 | **L6** | **Feedback Loop** | `ystack eval` Able-to-Fail smoke test, weekly zero-token CI gardener (`.github/workflows/ystack-gardener.yml`), 1-shot cross-family blind review |
-| **L7** | **Agent Judgment** | Only the **4 Elemental Core Skills** (`846 B`), continuously pruned via `no-prose`, `ystack prune` (incl. `low-utility-skill`), and `templates/renewal-checklist.md` |
+| **L7** | **Agent Judgment** | Only the **4 Elemental Core Skills** (`821 B`), continuously pruned via `no-prose`, `ystack prune` (incl. `low-utility-skill`), and `templates/renewal-checklist.md` |
 
 ---
 
 ## 2. The 4 Elemental Core Skills (`[E1]` – `[E4]`)
 
-### [E1] `design-principles` — Decision & Communication Compass (`222 B` fm)
-- Conclusion First; zero internal module-name dumping; pure Markdown (zero raw HTML).
-- Objective Defects before Subjective Taste; Show Before You Ask (`0: Baseline` + 2–3 options + recommendation; Zero-Iframe top-level live app).
+### [E1] `design-principles` — Decision & Communication Compass (`208 B` fm)
+- Conclusion First, Zero Repetition (state each conclusion/warning/result once), explicit `Final` vs `WIP` tags, pure Markdown (zero raw HTML).
+- Objective Defects before Subjective Taste; Show Before You Ask (`0: Baseline` + 3 independent blind A/B/C options + disagreement synthesis + 1 recommendation; Zero-Iframe top-level live app).
 - Zero-Rework Stakeholder Handoff (No Silence = Approval on money/accounting/permissions/approvers).
 - Unified 3 Lanes (Fast / Standard / Full) with abstract contract-scoped fail-closed RBAC and harness-agnostic proactive compaction.
 - > **Review Notes:** _(Add edits or feedback here)_
@@ -39,10 +39,10 @@ In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RES
 - Active-only Hill-Climbing (`experiments.tsv`) and periodic Expiring Best-Practices renewal.
 - > **Review Notes:** _(Add edits or feedback here)_
 
-### [E3] `empirical-research` — Evidence & Compounding Microscope (`221 B` fm)
+### [E3] `empirical-research` — Evidence & Compounding Microscope (`210 B` fm)
 - Verify Before Speaking (real code & live execution > stale docs/memory).
 - Explain the Number (`numerator/denominator`, sample scope, executed command, failing cases, `Verified`/`Unverified` tags).
-- Concrete action triggers (external dep/tool -> `docs/research/<slug>.md` verdict + `ystack check`; recurring bug `>= 2` -> promote to L1–L6 gate) + atomic `INSIGHTS.md` cards.
+- Concrete action triggers + falsifiable `INSIGHTS.md` cards (`Prediction`, `Causal Why`, `Failure Boundary`, `Evidence/Repro`, `Status: active | promoted | retired | refuted`; 0 insights allowed when nothing new was learned; `refuted` negative results preserved).
 - > **Review Notes:** _(Add edits or feedback here)_
 
 ### [E4] `orchestrate` — Meta-Orchestrator (`191 B` fm + on-demand `references/delegation.md`)
@@ -82,27 +82,36 @@ In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RES
 
 ## 5. Measured Profile Budgets & Repository Layout
 
-- **7 Profiles (`ystack doctor --strict`)**: `elemental` **846 / 2,000 B** (4 skills), `visual` **1,058 / 2,500 B** (5), `knowledge` **1,058 / 2,500 B** (5), `cli` **2,128 / 4,000 B** (12, 0 unfetched), `mobile` **2,340 / 5,000 B** (13, 0 unfetched), `web` **2,504 / 5,000 B** (14, 1 pinned), `full` **2,504 / 6,000 B** (14, 1 pinned).
+- **7 Profiles (`ystack doctor --strict`)**: `elemental` **821 / 1,000 B** (4 skills), `visual` **1,033 / 2,500 B** (5), `knowledge` **1,033 / 2,500 B** (5), `cli` **2,103 / 4,000 B** (12, 0 unfetched), `mobile` **2,315 / 5,000 B** (13, 0 unfetched), `web` **2,479 / 5,000 B** (14, 1 pinned), `full` **2,479 / 6,000 B** (14, 1 pinned).
 
 ```text
 easygl1der/ystack/
-├── README.md                    # 30-second quickstart + CLI table + measured 6-profile budgets
+├── README.md                    # 30-second quickstart + CLI table + measured 7-profile budgets
 ├── PHILOSOPHY.md                # Foundational philosophy & design axioms (10 chapters)
 ├── BLUEPRINT.md                 # This living architecture & skill blueprint
 ├── PRINCIPLES.md / GOALS.md / INSIGHTS.md  # Self-dogfooded living contracts
 ├── LICENSE / THIRD_PARTY_NOTICES.md
 ├── package.json                 # v2.0.0, Node >= 22 ESM, zero runtime dependencies
 ├── .ystack.json                 # Self-dogfooded project config, hygiene & review pool
-├── ystack.json                  # Packs (core-elemental/shortcuts/visual/web), 6 profiles, budgets
+├── ystack.json                  # Packs (core-elemental/shortcuts/visual/web), 7 profiles, elemental <= 1000 B
 ├── ystack.lock.json             # 100% verified 40-hex commit-pinned upstream lockfile
 ├── .github/workflows/ystack-gardener.yml   # Weekly zero-token deterministic CI gardener
-├── bin/ystack.mjs               # CLI: init | status | fetch | sync | hooks | doctor | vet | check | eval | prune | help
-├── core/                        # 3 Elemental Core Skills (fm <= 260 B)
+├── bin/ystack.mjs               # CLI: init | status | task | handoff | note | log-event | curate | fetch | sync | hooks | doctor | vet | check | eval | prune | help
+├── core/                        # 4 Elemental Core Skills (fm <= 260 B, total <= 1000 B)
 ├── packs/                       # 9 self-contained optional skills (shortcuts/ + visual/visualize/ + references/)
 ├── overlays/                    # Strictly verified commit-pinned external overlays (web/break-ui)
-├── adapters/                    # check-budget, markdown-hygiene, project-symlinks, fetch-upstream, hooks-emit, ystack-guard, vet-upstream, prune-hygiene
-├── evals/                       # setup-fixtures.mjs, score-probes.mjs, BENCHMARK-RESULTS.md
+├── adapters/                    # check-budget, markdown-hygiene, project-symlinks, fetch-upstream, hooks-emit, ystack-guard, vet-upstream, prune-hygiene, user-home, curate-candidate
+├── evals/                       # setup-fixtures.mjs (S1-S6), score-probes.mjs (26 probes), BENCHMARK-RESULTS.md
 ├── tools/                       # elemental.py, ystack-state.mjs
 ├── templates/                   # PRINCIPLES.md, GOALS.md, INSIGHTS.md, DESIGN.md, .ystack.json, experiments.tsv, owner-lexicon.md, renewal-checklist.md
-└── tests/                       # CLI, fetch, guard, eval, prune, pure-Markdown, overlay, and zero-leak regression tests
+└── tests/                       # CLI, fetch, guard, eval, prune, curate, task/handoff, pure-Markdown, and zero-leak tests
 ```
+
+---
+
+## 6. Deprecated & Removed (v0.1 -> v2.0.0 Retirement Ledger)
+
+- **13 legacy `core/y-*` skills** (`y-init`..`y-stakeholder`): collapsed into 4 elemental core skills after Arm A finished dead last (`10.0/20`) in the 4-arm blinded benchmark.
+- **16 unpinned `commit: null` overlay stubs**: replaced by 8 self-contained `packs/shortcuts/` skills + fail-closed `ystack fetch` for strictly verified 40-hex pinned upstreams.
+- **Duplicate `ARCHITECTURE.md` & 3 dead v0.1 templates** (`stakeholder-ledger.md`, `01-brief.md`, `state.json`): consolidated into `BLUEPRINT.md` and pruned (`8,213 B` saved).
+- **Gaming-prone literal `"Compounding Insight"` eval grep**: replaced by 26 behavioral/executable S1–S6 probes and falsifiable `INSIGHTS.md` cards (`Status: refuted` preserved).

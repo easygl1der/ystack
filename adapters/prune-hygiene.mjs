@@ -229,7 +229,7 @@ function detectInsightsHygiene(root, maxActive, apply, findings, applied) {
       if (ln.inFence) continue;
       // Ignore 4-space or tab indented code blocks
       if (/^(?: {4}|\t)/.test(ln.text)) continue;
-      const m = ln.text.match(/^[ ]{0,3}(?:[-*+][ \t]+)?\*\*Status:\*\*[ \t]*[*_`]*(active|promoted|retired)[*_`]*[ \t]*$/i);
+      const m = ln.text.match(/^[ ]{0,3}(?:[-*+][ \t]+)?\*\*Status:\*\*[ \t]*[*_`]*(active|promoted|retired|refuted)[*_`]*[ \t]*$/i);
       if (m) statuses.push(m[1].toLowerCase());
     }
 
@@ -247,6 +247,8 @@ function detectInsightsHygiene(root, maxActive, apply, findings, applied) {
     const status = statuses[0] || 'active';
     if (status === 'active') {
       activeCount += 1;
+    } else if (status === 'refuted') {
+      // Preserve refuted negative results without counting against maxActiveInsights
     } else if (status === 'promoted' || status === 'retired') {
       removableRanges.push({ start: card.startOffset, end: card.endOffset, heading: card.heading, status });
       findings.push({

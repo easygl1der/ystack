@@ -7,15 +7,15 @@ How success is measured for `easygl1der/ystack`. Ordering = priority when goals 
 ### G1 — Lean Elemental Context Budget
 
 - **Metric:** Total UTF-8 bytes of rendered frontmatter for the flagship `elemental` profile
-- **Baseline:** 846 bytes across 4 elemental core skills (measured 2026-12-30)
-- **Target:** <= 2000 bytes for `elemental` profile with every core skill <= 260 bytes and every overlay <= 300 bytes
+- **Baseline:** 821 bytes across 4 elemental core skills (measured 2026-12-30)
+- **Target:** <= 1000 bytes for `elemental` profile with every core skill <= 260 bytes and every overlay <= 300 bytes
 - **Guardrail:** Zero invalid YAML frontmatter, zero broken symlinks, zero duplicate skill names, and zero raw HTML tags in root Markdown docs
 - **Method:** `node bin/ystack.mjs doctor --strict`
 
 ### G2 — 100% Deterministic Test & Able-to-Fail Eval Reliability
 
 - **Metric:** Automated test pass rate and Able-to-Fail eval smoke verification
-- **Baseline:** 100% automated test pass rate (0 skipped) and 19/20 unfixed eval probes failing as expected (measured 2026-12-30)
+- **Baseline:** 100% automated test pass rate (0 skipped) and 25/26 unfixed S1–S6 eval probes failing as expected (measured 2026-12-30)
 - **Target:** 100% test pass rate (0 skipped) and Able-to-Fail smoke PASS on every commit
 - **Guardrail:** Full `node --test tests/*.test.mjs` runtime stays <= 10 seconds with zero external npm dependencies
 - **Method:** `node --test tests/*.test.mjs && node bin/ystack.mjs eval`

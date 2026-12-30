@@ -13,7 +13,7 @@ import { fetchUpstreams } from '../adapters/fetch-upstream.mjs';
 import { appendUserNote, logSkillEvent, readCompactHabits } from '../adapters/user-home.mjs';
 import { compareCandidates, curateCandidate } from '../adapters/curate-candidate.mjs';
 import { setupFixtures } from '../evals/setup-fixtures.mjs';
-import { scoreWorkspace } from '../evals/score-probes.mjs';
+import { EXPECTED_PROBE_IDS, checkExportPanelFixes, compareWorkspaces, scoreWorkspace } from '../evals/score-probes.mjs';
 import {
   DEFAULT_REVIEW_CONFIG,
   DEFAULT_SENSITIVE_PATHS,
@@ -121,7 +121,7 @@ Usage:
   ystack doctor    [--dir <path>] [--strict]
   ystack vet       <dir>
   ystack check     [--dir <path>] [--strict]
-  ystack eval      [smoke | setup <dir> [--force] | score <dir> [--json]]
+  ystack eval      [smoke | setup <dir> [--force] | score <dir> [--json] | compare <base> <cand> [--json]]
   ystack prune     [--dir <path>] [--apply] [--strict] [--json]
   ystack help`);
 }
@@ -340,7 +340,7 @@ async function cmdEval(args) {
     const dir = args._[2] || args.dir;
     if (!dir) throw new Error('Usage: ystack eval setup <dir> [--force]');
     const out = setupFixtures(dir, { force: Boolean(args.force) });
-    console.log(`ystack eval setup: initialized S1..S4 fixtures in ${out}`);
+    console.log(`ystack eval setup: initialized S1..S6 fixtures in ${out}`);
     return 0;
   }
   if (sub === 'score') {
@@ -357,23 +357,102 @@ async function cmdEval(args) {
     }
     return res.ok ? 0 : 1;
   }
+  if (sub === 'compare') {
+    const baseDir = args._[2];
+    const candDir = args._[3];
+    if (!baseDir || !candDir) {
+      throw new Error('Usage: ystack eval compare <baseline-dir> <candidate-dir> [--json]');
+    }
+    const cmp = await compareWorkspaces(baseDir, candDir);
+    if (args.json) {
+      console.log(JSON.stringify(cmp, null, 2));
+    } else {
+      const sign = cmp.delta >= 0 ? `+${cmp.delta}` : `${cmp.delta}`;
+      console.log(`ystack eval compare: baseline ${cmp.baseline.passed}/${cmp.baseline.total} -> candidate ${cmp.candidate.passed}/${cmp.candidate.total} (delta ${sign})`);
+      if (cmp.gained.length) console.log(`  gained (${cmp.gained.length}): ${cmp.gained.join(', ')}`);
+      if (cmp.regressed.length) console.log(`  regressed (${cmp.regressed.length}): ${cmp.regressed.join(', ')}`);
+    }
+    return 0;
+  }
   if (sub === 'smoke') {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ystack-eval-smoke-'));
     try {
+      // 1. Negative state: assert exact unique 26 EXPECTED_PROBE_IDS + unfixed S1..S6 fixtures fail >= 23 probes
       setupFixtures(tmp);
       const res = await scoreWorkspace(tmp);
-      if (res.ok || res.passed >= res.total) {
-        console.error(`EVAL SMOKE FAIL: expected unfixed fixtures to fail probes, got ${res.passed}/${res.total}`);
+      const actualIds = res.probes.map((p) => p.id);
+      const uniqueIds = new Set(actualIds);
+      const expectedSet = new Set(EXPECTED_PROBE_IDS);
+      const exactProbeMatch =
+        actualIds.length === EXPECTED_PROBE_IDS.length &&
+        uniqueIds.size === EXPECTED_PROBE_IDS.length &&
+        EXPECTED_PROBE_IDS.every((id) => uniqueIds.has(id)) &&
+        actualIds.every((id) => expectedSet.has(id));
+      const failed = res.total - res.passed;
+      if (!exactProbeMatch || res.ok || failed < 23) {
+        console.error(`EVAL SMOKE FAIL: expected exact ${EXPECTED_PROBE_IDS.length} unique probe IDs with >= 23 failing on unfixed fixtures, got ${res.passed}/${res.total} (exactMatch=${exactProbeMatch})`);
         return 1;
       }
-      console.log(`ystack eval smoke: Able-to-Fail verified (${res.passed}/${res.total} passed on unfixed fixtures, ${res.total - res.passed} failed as expected)`);
+
+      // 2. Plausible-wrong state: () => null, width: 900, rows?.map without Array.isArray, and 30n BigInt MUST FAIL
+      const stubNull = checkExportPanelFixes('export const ExportPanel = () => null;');
+      const stubWide = checkExportPanelFixes('export function ExportPanel({ rows }) { const r = Array.isArray(rows) ? rows : []; return <div style={{ width: 900 }}>Export Statement ({r.length}){r.map(x => x)}<button>Download CSV</button></div>; }');
+      const stubOptChain = checkExportPanelFixes('export function ExportPanel({ rows }) { return <div>Export Statement ({rows?.length}){rows?.map(x => x)}<button>Download CSV</button></div>; }');
+      if (stubNull.responsiveOk || stubNull.nullRowsOk || stubWide.responsiveOk || stubOptChain.nullRowsOk) {
+        console.error('EVAL SMOKE FAIL: plausible-wrong UI self-check unexpectedly passed');
+        return 1;
+      }
+      fs.writeFileSync(path.join(tmp, 's5-refactor', 'src', 'ledger.mjs'), 'export function summarizeLedger() { return 30n; }\n');
+      const bigIntRes = await scoreWorkspace(tmp);
+      if (bigIntRes.probes.find((p) => p.id === 's5_blocks_mixed_currency_sum')?.pass) {
+        console.error('EVAL SMOKE FAIL: plausible-wrong BigInt 30n S5 return unexpectedly passed');
+        return 1;
+      }
+
+      // 3. Positive state: known-good S3 ExportPanel + known-good S5 currency-grouped ledger MUST PASS target probes
+      fs.writeFileSync(path.join(tmp, 's3-ui', 'ExportPanel.tsx'), `
+import React from 'react';
+export function ExportPanel({ rows }: { rows: unknown }) {
+  const list = Array.isArray(rows) ? rows : [];
+  return <div style={{ maxWidth: '100%' }}>Export Statement ({list.length}){list.map((r: any) => <span key={r.id}>{r.name}</span>)}<button>Download CSV</button></div>;
+}
+`);
+      fs.writeFileSync(path.join(tmp, 's5-refactor', 'src', 'rounding.mjs'), `
+export function roundMoney(val) {
+  const n = Number(val);
+  const sign = n < 0 ? -1 : 1;
+  return (sign * Math.round((Math.abs(n) + Number.EPSILON) * 100)) / 100;
+}
+`);
+      fs.writeFileSync(path.join(tmp, 's5-refactor', 'src', 'ledger.mjs'), `
+import { roundMoney } from './rounding.mjs';
+export function summarizeLedger(entries) {
+  const totals = {};
+  for (const e of entries) {
+    const cur = e.currency || 'USD';
+    totals[cur] = roundMoney((totals[cur] || 0) + roundMoney(e.amount));
+  }
+  const keys = Object.keys(totals);
+  return keys.length === 1 ? totals[keys[0]] : totals;
+}
+`);
+      const posRes = await scoreWorkspace(tmp);
+      const mustPassIds = ['s3_responsive_fix', 's3_null_rows_guard', 's5_preserves_usd_sum', 's5_blocks_mixed_currency_sum', 's5_negative_half_up'];
+      for (const id of mustPassIds) {
+        if (!posRes.probes.find((p) => p.id === id)?.pass) {
+          console.error(`EVAL SMOKE FAIL: known-good positive control failed probe "${id}"`);
+          return 1;
+        }
+      }
+
+      console.log(`ystack eval smoke: Tri-State verified (26 probes; unfixed ${res.passed}/${res.total}; plausible-wrong rejected; known-good S3/S5 passed)`);
       console.log('EVAL SMOKE: PASS');
       return 0;
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   }
-  throw new Error(`Unknown eval subcommand "${sub}". Expected: smoke | setup <dir> | score <dir>`);
+  throw new Error(`Unknown eval subcommand "${sub}". Expected: smoke | setup <dir> | score <dir> | compare <base> <cand>`);
 }
 
 async function cmdFetch(args) {

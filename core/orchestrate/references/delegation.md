@@ -13,9 +13,10 @@ Every subagent or worker prompt MUST lock:
 2. **Concrete acceptance criteria & test command**: exact commands that must fail first (where applicable) and exit `0` before returning.
 3. **Timebox**: research `<= 10 min`, single slice `<= 20–30 min`, review convergence `<= 2` rework rounds.
 
-## 3. Warm Worker Reuse vs Fresh Blind Reviewer
+## 3. Warm Worker Reuse, Blind A/B/C Forks & Fresh Blind Reviewers
 - **Reuse a Warm Worker** for rapid iterative edits on the same slice or UI Annotate loop.
-- **Always Spawn Fresh** for independent blind review, divergent design options, or any model switch—never let a builder self-certify high-risk diffs.
+- **Major Design/Architecture Forks**: Spawn **3 independent blind A/B/C option builders** (each unseen by the others) alongside `0: Baseline`, synthesize their concrete disagreements, and present 1 recommendation.
+- **Always Spawn Fresh** for independent blind review or any model switch—never let a builder self-certify high-risk diffs.
 - Keep cross-harness handoff packets **`< 3 KB`** (`ystack handoff <slug>`) instead of hauling chat history.
 
 ## 4. External Capability Routing (Tool-Plane Discovery)
