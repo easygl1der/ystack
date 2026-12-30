@@ -23,6 +23,17 @@ export const DEFAULT_REVIEW_CONFIG = {
   maxReworkRounds: 2
 };
 
+export const VALID_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+export const VALID_LANES = new Set(['fast', 'standard', 'full']);
+export const VALID_PHASES = new Set(['intake', 'research', 'plan', 'build', 'verify', 'review', 'ship']);
+
+export function validateTaskSlug(slug) {
+  if (typeof slug !== 'string' || !VALID_SLUG_RE.test(slug)) {
+    throw new Error(`Invalid task slug "${slug}": must match ${VALID_SLUG_RE}`);
+  }
+  return slug;
+}
+
 export function loadProjectConfig(dir) {
   const cfgPath = path.join(dir, '.ystack.json');
   if (!fs.existsSync(cfgPath)) return null;
@@ -56,6 +67,157 @@ export function listActiveTasks(dir) {
     }
   }
   return tasks;
+}
+
+function taskStatePath(dir, slug) {
+  validateTaskSlug(slug);
+  return path.join(path.resolve(dir), '.ystack', 'active', slug, 'state.json');
+}
+
+export function startTask(dir, { slug, lane = 'standard', doneMeans }) {
+  validateTaskSlug(slug);
+  if (!VALID_LANES.has(lane)) {
+    throw new Error(`Invalid lane "${lane}". Expected one of: ${[...VALID_LANES].join(', ')}`);
+  }
+  const cleanDone = String(doneMeans ?? '').trim();
+  if (!cleanDone) {
+    throw new Error('Task requires non-empty --done acceptance criteria');
+  }
+  const statePath = taskStatePath(dir, slug);
+  if (fs.existsSync(statePath)) {
+    throw new Error(`Active task "${slug}" already exists at ${statePath}`);
+  }
+  const now = new Date().toISOString();
+  const state = {
+    schemaVersion: 1,
+    slug,
+    lane,
+    phase: 'intake',
+    status: 'In-Progress',
+    epistemic: 'WIP',
+    doneMeans: cleanDone,
+    reworkRound: 0,
+    startedAt: now,
+    updatedAt: now
+  };
+  fs.mkdirSync(path.dirname(statePath), { recursive: true });
+  fs.writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+  return { statePath, state };
+}
+
+export function updateTask(dir, { slug, phase }) {
+  validateTaskSlug(slug);
+  if (!VALID_PHASES.has(phase)) {
+    throw new Error(`Invalid phase "${phase}". Expected one of: ${[...VALID_PHASES].join(', ')}`);
+  }
+  const statePath = taskStatePath(dir, slug);
+  if (!fs.existsSync(statePath)) {
+    throw new Error(`Active task "${slug}" not found at ${statePath}`);
+  }
+  const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  state.phase = phase;
+  state.updatedAt = new Date().toISOString();
+  fs.writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+  return { statePath, state };
+}
+
+export function doneTask(dir, { slug }) {
+  validateTaskSlug(slug);
+  const statePath = taskStatePath(dir, slug);
+  if (!fs.existsSync(statePath)) {
+    throw new Error(`Active task "${slug}" not found at ${statePath}`);
+  }
+  const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  state.status = 'done';
+  state.epistemic = 'Final';
+  state.completedAt = new Date().toISOString();
+  state.updatedAt = state.completedAt;
+  fs.unlinkSync(statePath);
+  try {
+    fs.rmdirSync(path.dirname(statePath));
+  } catch (err) {
+    if (err.code !== 'ENOTEMPTY' && err.code !== 'EEXIST') throw err;
+  }
+  return { slug, state };
+}
+
+export const MAX_HANDOFF_BYTES = 3072;
+
+export function createHandoff(dir, slug) {
+  validateTaskSlug(slug);
+  const root = path.resolve(dir);
+  const statePath = taskStatePath(root, slug);
+  if (!fs.existsSync(statePath)) {
+    throw new Error(`Active task "${slug}" not found at ${statePath}`);
+  }
+  const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  const cfg = loadProjectConfig(root);
+  const review = cfg?.review || DEFAULT_REVIEW_CONFIG;
+  const maxRounds = Number.isInteger(review.maxReworkRounds) && review.maxReworkRounds >= 1
+    ? review.maxReworkRounds
+    : 2;
+
+  const nextRound = (Number(state.reworkRound) || 0) + 1;
+  if (nextRound > maxRounds) {
+    throw new Error(
+      `Escalation required: task "${slug}" exceeded max rework rounds (${nextRound} > ${maxRounds}). Stop ping-ponging and review root cause or discuss structural refactor.`
+    );
+  }
+
+  const diff = inspectGitDiff(root);
+  const packet = {
+    slug: state.slug,
+    lane: state.lane,
+    phase: 'review',
+    doneMeans: String(state.doneMeans || ''),
+    reworkRound: nextRound,
+    maxReworkRounds: maxRounds,
+    review,
+    diff: {
+      isGit: diff.isGit,
+      files: diff.files.slice(0, 20),
+      totalFiles: diff.files.length,
+      netLines: diff.netLines
+    }
+  };
+
+  const measure = () => Buffer.byteLength(JSON.stringify(packet), 'utf8');
+  let bytes = measure();
+
+  // Truncate variable-length fields to strictly fit <= 3,072 UTF-8 bytes BEFORE persisting state
+  if (bytes > MAX_HANDOFF_BYTES && packet.diff.files.length > 5) {
+    packet.diff.files = packet.diff.files.slice(0, 5);
+    bytes = measure();
+  }
+  if (bytes > MAX_HANDOFF_BYTES && packet.diff.files.length > 0) {
+    packet.diff.files = [];
+    bytes = measure();
+  }
+  if (bytes > MAX_HANDOFF_BYTES && packet.doneMeans.length > 32) {
+    let lo = 0;
+    let hi = packet.doneMeans.length;
+    const orig = packet.doneMeans;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      packet.doneMeans = `${orig.slice(0, mid)}...`;
+      if (measure() <= MAX_HANDOFF_BYTES) lo = mid;
+      else hi = mid - 1;
+    }
+    packet.doneMeans = lo > 0 ? `${orig.slice(0, lo)}...` : '';
+    bytes = measure();
+  }
+
+  if (bytes > MAX_HANDOFF_BYTES) {
+    throw new Error(`Handoff packet (${bytes} B) exceeds strict ${MAX_HANDOFF_BYTES} B limit even after truncation; reworkRound not incremented`);
+  }
+
+  // Persist state.json ONLY after serialized packet passes <= 3,072 B
+  state.reworkRound = nextRound;
+  state.phase = 'review';
+  state.updatedAt = new Date().toISOString();
+  fs.writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+
+  return { packet, bytes };
 }
 
 export function inspectGitDiff(dir) {
@@ -174,6 +336,18 @@ export function detectStackProfile(dir) {
       if (deps.next || deps.react || deps.vite || deps.vue || deps.svelte || deps.astro) return 'web';
     } catch {
       // ignore malformed package.json
+    }
+    return 'cli';
+  }
+  if (has('pyproject.toml') || has('go.mod') || has('Cargo.toml')) {
+    return 'cli';
+  }
+  // Non-code docs/decks/research folders detect "knowledge"
+  if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.isFile() && /\.(?:md|pptx|pdf|csv)$/i.test(ent.name)) {
+        return 'knowledge';
+      }
     }
   }
   return 'cli';
