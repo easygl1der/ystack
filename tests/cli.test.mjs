@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import {
   applyOverlay,
   assertNotForbiddenTarget,
+  resolveSkillsForProfile,
+  syncSkills,
   validateSkillName
 } from '../adapters/project-symlinks.mjs';
 
@@ -123,12 +125,31 @@ test('sync projects per-skill symlinks, preserves user-owned skills, and blocks 
     fs.mkdirSync(userOwnedDir, { recursive: true });
     fs.writeFileSync(path.join(userOwnedDir, 'CUSTOM.md'), 'user custom skill\n');
 
-    runCli(['sync', '--profile', 'web', '--dest', dest]);
-
-    // User-owned directory MUST be preserved intact!
+    // P0: --force false and --force=false MUST parse as false and preserve user-owned dir
+    runCli(['sync', '--profile', 'web', '--dest', dest, '--force', 'false']);
     assert.ok(fs.lstatSync(userOwnedDir).isDirectory());
     assert.ok(!fs.lstatSync(userOwnedDir).isSymbolicLink());
     assert.equal(fs.readFileSync(path.join(userOwnedDir, 'CUSTOM.md'), 'utf8'), 'user custom skill\n');
+
+    runCli(['sync', '--profile', 'web', '--dest', dest, '--force=false']);
+    assert.ok(fs.lstatSync(userOwnedDir).isDirectory());
+    assert.equal(fs.readFileSync(path.join(userOwnedDir, 'CUSTOM.md'), 'utf8'), 'user custom skill\n');
+
+    // P0: typo boolean values (--force flase / --force=flase) MUST exit non-zero with explicit error
+    for (const badArgs of [['sync', '--profile', 'web', '--dest', dest, '--force', 'flase'], ['sync', '--profile', 'web', '--dest', dest, '--force=flase']]) {
+      const badRes = spawnSync(process.execPath, [CLI, ...badArgs], { cwd: REPO_ROOT, encoding: 'utf8' });
+      assert.notEqual(badRes.status, 0, `must reject typo boolean: ${badArgs.join(' ')}`);
+      assert.match(badRes.stderr, /Invalid boolean value "flase"/);
+    }
+    assert.ok(fs.lstatSync(userOwnedDir).isDirectory(), 'user-owned dir must survive rejected --force typo');
+
+    // P0: forbidden activeDir MUST throw BEFORE creating/writing any files
+    const forbiddenActive = path.join(dest, 'nested', '.agents', 'skills');
+    assert.throws(
+      () => syncSkills(REPO_ROOT, { profile: 'cli', dest, activeDir: forbiddenActive }),
+      /Refusing to write to forbidden/
+    );
+    assert.ok(!fs.existsSync(forbiddenActive), 'forbidden activeDir must not be created');
 
     // Other skills are per-skill symlinks in real directories
     for (const rel of ['.gemini/skills', '.claude/skills', '.codex/skills', '.cursor/skills']) {
@@ -140,8 +161,57 @@ test('sync projects per-skill symlinks, preserves user-owned skills, and blocks 
       assert.ok(fs.existsSync(path.join(yHelpLink, 'SKILL.md')));
       assert.ok(!fs.existsSync(path.join(targetDir, 'ketchup-video')));
     }
+
+    // P1: switching full -> cli prunes stale managed symlinks while preserving user-owned, foreign, AND user alias symlinks
+    const foreignSrc = path.join(dest, 'foreign-skill');
+    fs.mkdirSync(foreignSrc, { recursive: true });
+    const foreignLink = path.join(dest, '.gemini', 'skills', 'my-foreign-skill');
+    fs.symlinkSync(foreignSrc, foreignLink, 'dir');
+
+    runCli(['sync', '--profile', 'full', '--dest', dest]);
+    assert.ok(fs.lstatSync(path.join(dest, '.gemini', 'skills', 'impeccable')).isSymbolicLink());
+    assert.ok(fs.lstatSync(path.join(dest, '.gemini', 'skills', 'expo-ui')).isSymbolicLink());
+
+    // User-created alias symlink pointing into activeDir/y-help MUST survive full -> cli pruning
+    const aliasLink = path.join(dest, '.gemini', 'skills', 'my-alias');
+    fs.symlinkSync(path.join(dest, 'active', 'y-help'), aliasLink, 'dir');
+
+    const pruneOut = runCli(['sync', '--profile', 'cli', '--dest', dest]);
+    assert.match(pruneOut, /pruned stale managed symlinks:/);
+    assert.ok(!fs.existsSync(path.join(dest, '.gemini', 'skills', 'impeccable')), 'stale web symlink must be pruned');
+    assert.ok(!fs.existsSync(path.join(dest, '.gemini', 'skills', 'expo-ui')), 'stale mobile symlink must be pruned');
+    assert.ok(fs.lstatSync(userOwnedDir).isDirectory(), 'user-owned dir must survive pruning');
+    assert.ok(fs.lstatSync(foreignLink).isSymbolicLink(), 'foreign non-ystack symlink must survive pruning');
+    assert.ok(fs.lstatSync(aliasLink).isSymbolicLink(), 'user alias symlink pointing into activeDir must survive pruning');
   } finally {
     fs.rmSync(dest, { recursive: true, force: true });
+  }
+});
+
+test('resolveSkillsForProfile flags unfetched upstream overlays honestly and rejects empty fallback (P1)', () => {
+  const skills = resolveSkillsForProfile(REPO_ROOT, 'web');
+  const impeccable = skills.find((s) => s.skill === 'impeccable');
+  assert.ok(impeccable);
+  assert.equal(impeccable.upstreamUnfetched, true);
+  assert.match(impeccable.content, /upstream source not yet fetched/);
+
+  assert.throws(
+    () => applyOverlay({ skill: 'empty-ov', frontmatter: { description: 'no body' } }),
+    /no non-empty bodyFallback/
+  );
+
+  // P1: frontmatter-only / whitespace-only upstream cache file MUST be flagged unfetched (not empty stub)
+  const cacheDir = makeTempDir('empty-upstream');
+  try {
+    const skillCache = path.join(cacheDir, 'impeccable');
+    fs.mkdirSync(skillCache, { recursive: true });
+    fs.writeFileSync(path.join(skillCache, 'SKILL.md'), '---\nname: impeccable\ndescription: only fm\n---\n   \n');
+    const cachedSkills = resolveSkillsForProfile(REPO_ROOT, 'web', { upstreamCacheDir: cacheDir });
+    const imp = cachedSkills.find((s) => s.skill === 'impeccable');
+    assert.equal(imp.upstreamUnfetched, true, 'frontmatter-only upstream must be flagged upstreamUnfetched=true');
+    assert.match(imp.content, /upstream cache had empty body/);
+  } finally {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
   }
 });
 
@@ -225,13 +295,27 @@ test('hooks emits valid Antigravity .gemini/config/hooks.json, merges non-destru
     assert.equal(JSON.parse(res.stdout).decision, 'deny', `must deny Antigravity toolCall: ${JSON.stringify(tc)}`);
   }
 
-  // Safe commands MUST pass cleanly
+  // Safe commands & safe file reads MUST pass cleanly
   for (const safeCmd of ['rm -rf ./dist', 'git status', 'node --test tests/*.test.mjs']) {
     const agyRes = runGuard('antigravity', { tool_input: { CommandLine: safeCmd } });
     assert.equal(agyRes.status, 0);
     assert.equal(agyRes.stdout.trim(), '', `must allow safe command: ${safeCmd}`);
     const claudeRes = runGuard('claude', { tool_input: { command: safeCmd } });
     assert.equal(claudeRes.status, 0);
+  }
+  const safeFileRes = runGuard('antigravity', { toolCall: { name: 'read_file', args: { Path: './README.md' } } });
+  assert.equal(safeFileRes.status, 0);
+  assert.equal(safeFileRes.stdout.trim(), '');
+
+  // P1: fail-closed on malformed JSON, empty stdin, and unrecognized non-empty payload structures
+  for (const rawInput of ['{not-valid-json', '', JSON.stringify({ unknownField: 'rm -rf /' }), '[]']) {
+    const agyBad = spawnSync(process.execPath, [GUARD, '--mode', 'antigravity'], { input: rawInput, encoding: 'utf8' });
+    assert.equal(agyBad.status, 0);
+    assert.equal(JSON.parse(agyBad.stdout).decision, 'deny', `antigravity must fail-closed on: ${rawInput}`);
+
+    const claudeBad = spawnSync(process.execPath, [GUARD, '--mode', 'claude'], { input: rawInput, encoding: 'utf8' });
+    assert.equal(claudeBad.status, 2, `claude must fail-closed (exit 2) on: ${rawInput}`);
+    assert.match(claudeBad.stderr, /Blocked by ystack-guard/);
   }
 });
 
