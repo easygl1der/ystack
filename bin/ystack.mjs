@@ -20,14 +20,43 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
-function parseArgs(argv) {
+const BOOLEAN_FLAGS = new Set(['force', 'strict', 'dry-run', 'json', 'help']);
+
+function parseBoolValue(val) {
+  if (typeof val === 'boolean') return val;
+  if (val === undefined || val === null) return false;
+  const s = String(val).trim().toLowerCase();
+  if (s === 'false' || s === '0' || s === 'no' || s === 'off' || s === '') return false;
+  if (s === 'true' || s === '1' || s === 'yes' || s === 'on') return true;
+  throw new Error(`Invalid boolean value "${val}"`);
+}
+
+export function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
+    if (token.startsWith('--no-') && BOOLEAN_FLAGS.has(token.slice(5))) {
+      args[token.slice(5)] = false;
+      continue;
+    }
     if (token.startsWith('--')) {
+      const eqIdx = token.indexOf('=');
+      if (eqIdx !== -1) {
+        const key = token.slice(2, eqIdx);
+        const rawVal = token.slice(eqIdx + 1);
+        args[key] = BOOLEAN_FLAGS.has(key) ? parseBoolValue(rawVal) : rawVal;
+        continue;
+      }
       const key = token.slice(2);
       const next = argv[i + 1];
-      if (next !== undefined && !next.startsWith('--')) {
+      if (BOOLEAN_FLAGS.has(key)) {
+        if (next !== undefined && !next.startsWith('--') && !next.startsWith('.') && !next.startsWith('/') && !next.includes('/')) {
+          args[key] = parseBoolValue(next);
+          i += 1;
+        } else {
+          args[key] = true;
+        }
+      } else if (next !== undefined && !next.startsWith('--')) {
         args[key] = next;
         i += 1;
       } else {
@@ -162,9 +191,12 @@ function cmdSync(args) {
   const res = syncSkills(REPO_ROOT, { profile, dryRun, force, targets, dest });
   console.log(`ystack sync (${res.profile})${res.dryRun ? ' [DRY RUN]' : ''}`);
   console.log(`  active dir: ${res.activeDir}`);
-  console.log(`  skills materialized: ${res.skillCount}`);
+  console.log(`  skills materialized: ${res.skillCount} (unfetched upstream overlays using fallback: ${res.unfetchedUpstreams.length})`);
   for (const t of res.targets) {
     console.log(`  target ${t.target}: ${t.dir} (${res.skillCount} per-skill symlinks)`);
+  }
+  if (res.prunedCount > 0) {
+    console.log(`  pruned stale managed symlinks: ${res.prunedCount}`);
   }
   for (const w of res.warnings || []) {
     console.warn(`  WARNING: ${w}`);

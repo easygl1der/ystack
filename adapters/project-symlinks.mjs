@@ -57,7 +57,21 @@ export function applyOverlay(overlay, upstreamRaw = null) {
     fmBlock = buildFm(`${description}...`);
   }
 
-  let body = upstreamRaw ? stripYamlFrontmatter(upstreamRaw).body : (overlay.bodyFallback || `# ${name}\n`);
+  const parsedUpstream = upstreamRaw ? stripYamlFrontmatter(upstreamRaw) : null;
+  const upstreamBody = parsedUpstream ? parsedUpstream.body.trim() : '';
+  const upstreamUnfetched = !upstreamBody;
+  let body;
+  if (upstreamBody) {
+    body = parsedUpstream.body;
+  } else {
+    const fallback = typeof overlay.bodyFallback === 'string' ? overlay.bodyFallback.trim() : '';
+    if (!fallback) {
+      throw new Error(`Overlay "${name}" has no non-empty upstream body and no non-empty bodyFallback`);
+    }
+    const reason = upstreamRaw ? 'upstream cache had empty body' : 'upstream source not yet fetched';
+    body = `${fallback}\n\n> Status: rendered from declarative overlay fallback (${reason}).\n`;
+  }
+
   if (overlay.disableNetworkAutoDownload) {
     const patterns = overlay.stripPatterns || [];
     for (const pat of patterns) {
@@ -69,6 +83,7 @@ export function applyOverlay(overlay, upstreamRaw = null) {
   return {
     skill: name,
     fmBytes: Buffer.byteLength(fmBlock, 'utf8'),
+    upstreamUnfetched,
     content,
     overlayHash: sha256(JSON.stringify(overlay)),
     renderedHash: sha256(content)
@@ -98,7 +113,7 @@ export function assertNotForbiddenTarget(targetPath) {
   }
 }
 
-export function resolveSkillsForProfile(repoRoot, profile = 'cli') {
+export function resolveSkillsForProfile(repoRoot, profile = 'cli', options = {}) {
   const config = JSON.parse(fs.readFileSync(path.join(repoRoot, 'ystack.json'), 'utf8'));
   const packs = config.profiles?.[profile];
   if (!packs) {
@@ -106,6 +121,10 @@ export function resolveSkillsForProfile(repoRoot, profile = 'cli') {
   }
 
   const dropped = new Set(config.drop || []);
+  const upstreamCacheDir = options.upstreamCacheDir
+    ? path.resolve(options.upstreamCacheDir)
+    : path.join(repoRoot, '.ystack', 'upstream-cache');
+
   const overlayIndex = new Map();
   const overlayRoot = path.join(repoRoot, 'overlays');
   if (fs.existsSync(overlayRoot)) {
@@ -135,14 +154,18 @@ export function resolveSkillsForProfile(repoRoot, profile = 'cli') {
         rendered.push({
           skill: skillName,
           source: 'core',
+          upstreamUnfetched: false,
           content,
           renderedHash: sha256(content)
         });
       } else if (overlayIndex.has(skillName)) {
-        const out = applyOverlay(overlayIndex.get(skillName));
+        const cachedUpstream = path.join(upstreamCacheDir, skillName, 'SKILL.md');
+        const upstreamRaw = fs.existsSync(cachedUpstream) ? fs.readFileSync(cachedUpstream, 'utf8') : null;
+        const out = applyOverlay(overlayIndex.get(skillName), upstreamRaw);
         rendered.push({
           skill: skillName,
           source: 'overlay',
+          upstreamUnfetched: out.upstreamUnfetched,
           content: out.content,
           renderedHash: out.renderedHash
         });
@@ -159,8 +182,11 @@ function isManagedSymlink(linkPath, activeDir) {
   if (!stat.isSymbolicLink()) return false;
   const rawTarget = fs.readlinkSync(linkPath);
   const resolvedTarget = path.resolve(path.dirname(linkPath), rawTarget);
-  const normActive = path.resolve(activeDir) + path.sep;
-  return resolvedTarget.startsWith(normActive);
+  const resolvedActive = path.resolve(activeDir);
+  return (
+    path.dirname(resolvedTarget) === resolvedActive &&
+    path.basename(resolvedTarget) === path.basename(linkPath)
+  );
 }
 
 export function syncSkills(repoRoot, options = {}) {
@@ -171,26 +197,15 @@ export function syncSkills(repoRoot, options = {}) {
     ? options.targets
     : Object.keys(DEFAULT_TARGETS);
   const baseDir = options.dest ? path.resolve(options.dest) : os.homedir();
-  const activeDir = options.dest
-    ? path.join(baseDir, 'active')
-    : path.join(baseDir, '.local', 'share', 'ystack', 'active');
+  const activeDir = options.activeDir
+    ? path.resolve(options.activeDir)
+    : (options.dest
+      ? path.join(baseDir, 'active')
+      : path.join(baseDir, '.local', 'share', 'ystack', 'active'));
 
-  const skills = resolveSkillsForProfile(repoRoot, profile);
-  const actions = [];
-  const warnings = [];
-
-  for (const s of skills) {
-    validateSkillName(s.skill);
-    const skillDir = path.join(activeDir, s.skill);
-    const skillFile = path.join(skillDir, 'SKILL.md');
-    actions.push({ type: 'materialize', skill: s.skill, dest: skillFile, hash: s.renderedHash });
-    if (!dryRun) {
-      fs.mkdirSync(skillDir, { recursive: true });
-      fs.writeFileSync(skillFile, s.content, 'utf8');
-    }
-  }
-
-  const projectedTargets = [];
+  // Validate ALL destination directories BEFORE writing any file to disk
+  assertNotForbiddenTarget(activeDir);
+  const resolvedTargets = [];
   for (const t of targetNames) {
     const rel = DEFAULT_TARGETS[t];
     if (!rel) {
@@ -198,10 +213,52 @@ export function syncSkills(repoRoot, options = {}) {
     }
     const targetDir = path.join(baseDir, rel);
     assertNotForbiddenTarget(targetDir);
-    projectedTargets.push({ target: t, dir: targetDir });
+    resolvedTargets.push({ target: t, dir: targetDir });
+  }
 
+  const skills = resolveSkillsForProfile(repoRoot, profile, { upstreamCacheDir: options.upstreamCacheDir });
+  const activeSkillSet = new Set(skills.map((s) => s.skill));
+  const unfetchedUpstreams = skills.filter((s) => s.upstreamUnfetched).map((s) => s.skill);
+  const actions = [];
+  const warnings = [];
+  let prunedCount = 0;
+
+  for (const s of skills) {
+    validateSkillName(s.skill);
+    const skillDir = path.join(activeDir, s.skill);
+    const skillFile = path.join(skillDir, 'SKILL.md');
+    assertNotForbiddenTarget(skillDir);
+    actions.push({
+      type: 'materialize',
+      skill: s.skill,
+      dest: skillFile,
+      hash: s.renderedHash,
+      upstreamUnfetched: s.upstreamUnfetched
+    });
+    if (!dryRun) {
+      fs.mkdirSync(skillDir, { recursive: true });
+      fs.writeFileSync(skillFile, s.content, 'utf8');
+    }
+  }
+
+  for (const { target: t, dir: targetDir } of resolvedTargets) {
     if (!dryRun) {
       fs.mkdirSync(targetDir, { recursive: true });
+    }
+
+    // Prune stale ystack-managed symlinks that are no longer in the active profile or were dropped
+    if (fs.existsSync(targetDir)) {
+      for (const entryName of fs.readdirSync(targetDir)) {
+        if (activeSkillSet.has(entryName)) continue;
+        const candidatePath = path.join(targetDir, entryName);
+        if (isManagedSymlink(candidatePath, activeDir)) {
+          actions.push({ type: 'prune', target: t, skill: entryName, link: candidatePath });
+          prunedCount += 1;
+          if (!dryRun) {
+            fs.unlinkSync(candidatePath);
+          }
+        }
+      }
     }
 
     for (const s of skills) {
@@ -244,7 +301,9 @@ export function syncSkills(repoRoot, options = {}) {
     dryRun,
     activeDir,
     skillCount: skills.length,
-    targets: projectedTargets,
+    unfetchedUpstreams,
+    prunedCount,
+    targets: resolvedTargets,
     warnings,
     actions
   };

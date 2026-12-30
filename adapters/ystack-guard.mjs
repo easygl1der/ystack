@@ -112,7 +112,14 @@ export function extractInputs(payload) {
 }
 
 export function evaluatePayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { allow: false, reason: 'Blocked: unrecognized non-object hook payload structure' };
+  }
+
   const { command, filePath } = extractInputs(payload);
+  if (!command && !filePath) {
+    return { allow: false, reason: 'Blocked: unrecognized hook payload with no extractable command or file path' };
+  }
 
   if (command) {
     const rmReason = checkDestructiveRm(command);
@@ -136,6 +143,15 @@ export function evaluatePayload(payload) {
   return { allow: true, reason: null };
 }
 
+function denyAndExit(mode, reason) {
+  if (mode === 'antigravity') {
+    process.stdout.write(`${JSON.stringify({ decision: 'deny', reason })}\n`);
+    process.exit(0);
+  }
+  process.stderr.write(`Blocked by ystack-guard: ${reason}\n`);
+  process.exit(2);
+}
+
 function main() {
   const modeIdx = process.argv.indexOf('--mode');
   const mode = modeIdx !== -1 && process.argv[modeIdx + 1] ? process.argv[modeIdx + 1] : 'claude';
@@ -144,16 +160,18 @@ function main() {
   try {
     raw = fs.readFileSync(0, 'utf8').trim();
   } catch {
-    raw = '';
+    denyAndExit(mode, 'Blocked: unreadable hook stdin payload');
   }
 
-  let payload = {};
-  if (raw) {
-    try {
-      payload = JSON.parse(raw);
-    } catch {
-      payload = { command: raw };
-    }
+  if (!raw) {
+    denyAndExit(mode, 'Blocked: empty hook stdin payload');
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    denyAndExit(mode, 'Blocked: malformed JSON hook payload');
   }
 
   const verdict = evaluatePayload(payload);
@@ -161,13 +179,7 @@ function main() {
     process.exit(0);
   }
 
-  if (mode === 'antigravity') {
-    process.stdout.write(`${JSON.stringify({ decision: 'deny', reason: verdict.reason })}\n`);
-    process.exit(0);
-  }
-
-  process.stderr.write(`Blocked by ystack-guard: ${verdict.reason}\n`);
-  process.exit(2);
+  denyAndExit(mode, verdict.reason);
 }
 
 const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
