@@ -69,7 +69,7 @@ test('zero private infra IPs, personal paths, internal codenames, orphan refs, o
     { name: 'rfc1918-ip', re: /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3})\b/ },
     { name: 'personal-home-path', re: /(?:\/Users\/[A-Za-z0-9._-]+|\/home\/(?!user\b)[A-Za-z0-9._-]+\/)/ },
     { name: 'private-workers-dev', re: /[a-z0-9-]+\.workers\.dev\b/i },
-    { name: 'internal-model-codename', re: new RegExp(`(?:gem` + `ini-4-ne` + `on|Codex\\/As` + `tra)`, 'i') }
+    { name: 'internal-model-codename', re: new RegExp(`(?:gem` + `ini-4-ne` + `on|gem` + `ini-hel` + `ium|Codex\\/As` + `tra|\\bqw` + `en4?\\b|\\bas` + `tra\\b)`, 'i') }
   ];
 
   const scanText = (label, text, hits) => {

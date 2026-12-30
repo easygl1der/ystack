@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { applyOverlay } from './project-symlinks.mjs';
+import { findRawHtmlInMarkdown } from './markdown-hygiene.mjs';
 
 const SECRET_PATTERNS = [
   { name: 'private-key', re: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
@@ -10,22 +11,105 @@ const SECRET_PATTERNS = [
   { name: 'openai-key', re: /\bsk-(?:proj-)?[A-Za-z0-9]{32,}\b/ }
 ];
 
+const YAML_LEADING_INDICATOR_RE = /^[\[\{>\|\*&!%@`]/;
+
+export const PURE_MARKDOWN_DOCS = [
+  'PHILOSOPHY.md',
+  'BLUEPRINT.md',
+  'README.md',
+  'ARCHITECTURE.md',
+  'evals/BENCHMARK-RESULTS.md'
+];
+
+export { findRawHtmlInMarkdown };
+
+export function validateYamlScalar(key, rawValue) {
+  const val = rawValue.trim();
+  if (!val) return `empty value for "${key}"`;
+
+  if (val.startsWith('"')) {
+    if (!val.endsWith('"') || val.length < 2) {
+      return `unbalanced double quotes in "${key}"`;
+    }
+    try {
+      JSON.parse(val);
+    } catch {
+      return `invalid double-quoted YAML string in "${key}"`;
+    }
+    return null;
+  }
+
+  if (val.startsWith("'")) {
+    if (!val.endsWith("'") || val.length < 2) {
+      return `unbalanced single quotes in "${key}"`;
+    }
+    // Inside single-quoted YAML, single quotes are escaped as ''
+    const inner = val.slice(1, -1).replace(/''/g, '');
+    if (inner.includes("'")) {
+      return `unescaped single quote in "${key}"`;
+    }
+    return null;
+  }
+
+  if (val.endsWith('"') || val.endsWith("'")) {
+    return `unbalanced trailing quote in "${key}"`;
+  }
+  if (YAML_LEADING_INDICATOR_RE.test(val)) {
+    return `unquoted YAML indicator prefix in "${key}"`;
+  }
+  if (val.includes(': ')) {
+    return `unquoted ": " (BLOCK_AS_IMPLICIT_KEY) in "${key}" — quote the value`;
+  }
+  if (val.endsWith(':')) {
+    return `unquoted trailing ":" in "${key}" — quote the value`;
+  }
+  if (/(?:^|\s)#\s/.test(val) || val.endsWith(' #')) {
+    return `unquoted "# " comment sequence in "${key}" — quote the value`;
+  }
+  return null;
+}
+
 export function extractFrontmatter(markdown) {
   const m = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
   if (!m) return null;
   const fullBlock = m[0].trimEnd();
   const body = m[1];
   const fields = {};
+  const rawFields = {};
+  const yamlErrors = [];
+
   for (const line of body.split(/\r?\n/)) {
+    if (!line.trim()) continue;
     const kv = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-    if (kv) {
-      fields[kv[1].trim()] = kv[2].trim();
+    if (!kv) {
+      yamlErrors.push(`invalid YAML frontmatter line: ${line}`);
+      continue;
+    }
+    const key = kv[1].trim();
+    const rawVal = kv[2].trim();
+    rawFields[key] = rawVal;
+    const scalarErr = validateYamlScalar(key, rawVal);
+    if (scalarErr) {
+      yamlErrors.push(scalarErr);
+    }
+    if (rawVal.startsWith('"') && rawVal.endsWith('"')) {
+      try {
+        fields[key] = JSON.parse(rawVal);
+      } catch {
+        fields[key] = rawVal;
+      }
+    } else if (rawVal.startsWith("'") && rawVal.endsWith("'")) {
+      fields[key] = rawVal.slice(1, -1).replace(/''/g, "'");
+    } else {
+      fields[key] = rawVal;
     }
   }
   return {
     raw: fullBlock,
     bytes: Buffer.byteLength(fullBlock, 'utf8'),
-    fields
+    fields,
+    rawFields,
+    yamlErrors
   };
 }
 
@@ -113,6 +197,9 @@ export function runDoctor(repoRoot, options = {}) {
         errors.push(`core/${dirName}/SKILL.md: missing YAML frontmatter`);
         continue;
       }
+      for (const yerr of fm.yamlErrors) {
+        errors.push(`core/${dirName}/SKILL.md: invalid YAML frontmatter (${yerr})`);
+      }
       const skillName = fm.fields.name || dirName;
       if (skillName !== dirName) {
         errors.push(`core/${dirName}/SKILL.md: frontmatter name "${skillName}" != directory "${dirName}"`);
@@ -131,15 +218,16 @@ export function runDoctor(repoRoot, options = {}) {
       coreSkills.push({ name: skillName, fmBytes: fm.bytes, path: `core/${dirName}/SKILL.md` });
     }
 
-    const declaredCore = new Set(config.packs?.['core-owned'] || []);
+    const declaredCoreList = config.packs?.['core-elemental'] || config.packs?.['core-owned'] || [];
+    const declaredCore = new Set(declaredCoreList);
     for (const name of declaredCore) {
       if (!seenNames.has(name)) {
-        errors.push(`ystack.json declares core-owned skill "${name}" but core/${name}/SKILL.md is missing`);
+        errors.push(`ystack.json declares core skill "${name}" but core/${name}/SKILL.md is missing`);
       }
     }
     for (const s of coreSkills) {
       if (!declaredCore.has(s.name)) {
-        warnings.push(`core/${s.name} is not listed in ystack.json packs.core-owned`);
+        warnings.push(`core/${s.name} is not listed in ystack.json core pack`);
       }
     }
   }
@@ -157,6 +245,9 @@ export function runDoctor(repoRoot, options = {}) {
       errors.push(`${rel}: rendered SKILL.md missing frontmatter`);
       continue;
     }
+    for (const yerr of fm.yamlErrors) {
+      errors.push(`${rel}: invalid rendered YAML frontmatter (${yerr})`);
+    }
     if (fm.fields['disable-model-invocation'] === 'true') {
       errors.push(`${rel}: rendered SKILL.md has disable-model-invocation: true`);
     }
@@ -171,7 +262,6 @@ export function runDoctor(repoRoot, options = {}) {
     overlaySkills.push({ name: overlay.skill, fmBytes: fm.bytes, pack: overlay.pack, path: rel });
   }
 
-  // Compute per-profile rendered frontmatter budgets
   const skillBytes = new Map();
   for (const s of coreSkills) skillBytes.set(s.name, s.fmBytes);
   for (const s of overlaySkills) skillBytes.set(s.name, s.fmBytes);
@@ -194,6 +284,16 @@ export function runDoctor(repoRoot, options = {}) {
     profileBudgets[profileName] = { count, totalFmBytes: totalBytes, maxBytes };
     if (totalBytes > maxBytes) {
       errors.push(`Profile "${profileName}" frontmatter total ${totalBytes} B exceeds budget ${maxBytes} B`);
+    }
+  }
+
+  // Pure-Markdown zero raw-HTML gate on root & benchmark human-facing docs
+  for (const relDoc of PURE_MARKDOWN_DOCS) {
+    const docPath = path.join(repoRoot, relDoc);
+    if (!fs.existsSync(docPath)) continue;
+    const htmlHit = findRawHtmlInMarkdown(fs.readFileSync(docPath, 'utf8'));
+    if (htmlHit) {
+      errors.push(`${relDoc}: raw HTML tag "${htmlHit}" is prohibited in pure-Markdown docs`);
     }
   }
 

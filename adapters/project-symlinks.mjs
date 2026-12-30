@@ -47,7 +47,7 @@ export function applyOverlay(overlay, upstreamRaw = null) {
   let description = (mergedFm.description || '').replace(/\s+/g, ' ').trim();
 
   const maxBytes = overlay.maxFrontmatterBytes ?? 300;
-  const buildFm = (desc) => `---\nname: ${name}\ndescription: ${desc}\n---`;
+  const buildFm = (desc) => `---\nname: ${name}\ndescription: ${JSON.stringify(desc)}\n---`;
   let fmBlock = buildFm(description);
 
   if (Buffer.byteLength(fmBlock, 'utf8') > maxBytes) {

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "skill": "no-prose",
+  "upstream": "poteto/pstack",
+  "pack": "core-shortcuts",
+  "frontmatter": {
+    "name": "no-prose",
+    "description": "Audit agent prose, replace enforceable rules with deterministic L1-L6 code/tests/lints, and prune remaining text by blinded ablation."
+  },
+  "stripFrontmatterKeys": ["disable-model-invocation"],
+  "maxFrontmatterBytes": 300,
+  "disableNetworkAutoDownload": true,
+  "bodyFallback": "# no-prose\n\nMove every enforceable rule out of prompts into types, lints, or tests, prove the check fails on broken code, then delete the replaced prose.\n"
+}
