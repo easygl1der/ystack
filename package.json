@@ -1,6 +1,6 @@
 {
   "name": "ystack",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Orca-native, multi-harness personal multi-agent operating system (MIT, zero runtime dependencies).",
   "type": "module",
   "license": "MIT",
@@ -20,7 +20,8 @@
     "doctor": "node bin/ystack.mjs doctor --strict",
     "vet": "node bin/ystack.mjs vet .",
     "check": "node bin/ystack.mjs check .",
-    "eval": "node bin/ystack.mjs eval"
+    "eval": "node bin/ystack.mjs eval",
+    "prune": "node bin/ystack.mjs prune --dir . --strict"
   },
   "files": [
     "bin/",
@@ -30,12 +31,15 @@
     "tools/",
     "templates/",
     "evals/",
+    ".ystack.json",
     "ystack.json",
     "ystack.lock.json",
     "README.md",
-    "ARCHITECTURE.md",
     "BLUEPRINT.md",
     "PHILOSOPHY.md",
+    "PRINCIPLES.md",
+    "GOALS.md",
+    "INSIGHTS.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md"
   ]

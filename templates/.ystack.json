@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "profile": "cli",
+  "profile": "elemental",
   "ownerLexicon": ".ystack/owner-lexicon.md",
   "sensitivePaths": [
     "auth/",
@@ -14,6 +14,21 @@
     ".env",
     "security/"
   ],
+  "hygiene": {
+    "maxActiveInsights": 30,
+    "renewalIntervalDays": 90,
+    "lastEvaluatedAt": null
+  },
+  "review": {
+    "strategy": "static-first-cross-family-pool",
+    "crossFamilyPool": [
+      "codex",
+      "claude"
+    ],
+    "selectionPolicy": "quota-aware-free-choice",
+    "adversarialSecurityHarness": "antigravity",
+    "maxReworkRounds": 2
+  },
   "peer_bots": {
     "radar": null
   },

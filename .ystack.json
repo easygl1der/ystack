@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "profile": "elemental",
+  "ownerLexicon": ".ystack/owner-lexicon.md",
+  "sensitivePaths": [
+    "adapters/ystack-guard.mjs",
+    "adapters/vet-upstream.mjs",
+    "adapters/project-symlinks.mjs",
+    "adapters/prune-hygiene.mjs",
+    "bin/ystack.mjs",
+    "core/",
+    "ystack.json",
+    "ystack.lock.json"
+  ],
+  "hygiene": {
+    "maxActiveInsights": 30,
+    "renewalIntervalDays": 90,
+    "lastEvaluatedAt": "2026-12-30"
+  },
+  "review": {
+    "strategy": "static-first-cross-family-pool",
+    "crossFamilyPool": [
+      "codex",
+      "claude"
+    ],
+    "selectionPolicy": "quota-aware-free-choice",
+    "adversarialSecurityHarness": "antigravity",
+    "maxReworkRounds": 2
+  },
+  "peer_bots": {
+    "radar": null
+  },
+  "verify": {
+    "appDir": ".ystack/verify-ystack"
+  }
+}

@@ -102,7 +102,7 @@ test('symlinked CLI executable runs help and rejects invalid command (P0-1) and 
 
     const helpRes = spawnSync(process.execPath, [linkPath, 'help'], { encoding: 'utf8' });
     assert.equal(helpRes.status, 0);
-    assert.match(helpRes.stdout, /ystack v1\.0\.0/);
+    assert.match(helpRes.stdout, /ystack v1\.1\.0/);
 
     const badRes = spawnSync(process.execPath, [linkPath, 'invalid'], { encoding: 'utf8' });
     assert.equal(badRes.status, 1);
@@ -169,6 +169,9 @@ test('status computes Fast lane and auto-escalates on sensitive paths even after
     const fastJson = JSON.parse(runCli(['status', '--dir', dir, '--json']));
     assert.equal(fastJson.lane, 'fast');
     assert.equal(fastJson.autoEscalated, false);
+    assert.deepEqual(fastJson.review.crossFamilyPool, ['codex', 'claude']);
+    assert.equal(fastJson.review.maxReworkRounds, 2);
+    assert.equal(fastJson.review.adversarialSecurityHarness, 'antigravity');
 
     fs.writeFileSync(path.join(dir, '.ystack.json'), JSON.stringify({ profile: 'elemental', sensitivePaths: ['custom/'] }));
     fs.writeFileSync(path.join(dir, '.env'), 'KEY=val\n');
@@ -517,5 +520,324 @@ test('vet passes on repo root and catches all seeded bypass patterns', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  }
+});
+
+test('self-dogfood check and prune --strict both PASS on ystack repo itself', () => {
+  const checkOut = runCli(['check', '--dir', REPO_ROOT]);
+  assert.match(checkOut, /5 principles, 4 goals/);
+  assert.match(checkOut, /OK/);
+
+  const pruneOut = runCli(['prune', '--dir', REPO_ROOT, '--strict']);
+  assert.match(pruneOut, /0 findings/);
+  assert.match(pruneOut, /PRUNE: PASS/);
+});
+
+test('prune detects all 5 hygiene categories (Able-to-Fail) and --apply cleans only safe targets', () => {
+  // 1. Orphan overlay & orphan template
+  const orphanDir = makeTempDir('prune-orphan');
+  try {
+    fs.writeFileSync(path.join(orphanDir, 'ystack.json'), JSON.stringify({ packs: { 'core-elemental': [] } }));
+    fs.mkdirSync(path.join(orphanDir, 'overlays', 'extra'), { recursive: true });
+    fs.writeFileSync(path.join(orphanDir, 'overlays', 'extra', 'unused.overlay.json'), JSON.stringify({ skill: 'unused-skill' }));
+    fs.mkdirSync(path.join(orphanDir, 'templates'), { recursive: true });
+    fs.writeFileSync(path.join(orphanDir, 'templates', 'dead-template.md'), '# unused\n');
+
+    const res = spawnSync(process.execPath, [CLI, 'prune', '--dir', orphanDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(res.status, 1);
+    const parsed = JSON.parse(res.stdout);
+    assert.ok(parsed.findings.some((f) => f.category === 'orphan-overlays'));
+    assert.ok(parsed.findings.some((f) => f.category === 'orphan-templates'));
+  } finally {
+    fs.rmSync(orphanDir, { recursive: true, force: true });
+  }
+
+  // 2. INSIGHTS.md cap & retired/promoted auto-clean via --apply
+  const insDir = makeTempDir('prune-insights');
+  try {
+    fs.writeFileSync(path.join(insDir, '.ystack.json'), JSON.stringify({ hygiene: { maxActiveInsights: 1 } }));
+    fs.writeFileSync(path.join(insDir, 'INSIGHTS.md'), [
+      '# Insights',
+      '',
+      '## I1 — Keep me',
+      '- **Status:** active',
+      '- **Insight:** First active card.',
+      '',
+      '## I2 — Over cap',
+      '- **Status:** active',
+      '- **Insight:** Second active card.',
+      '',
+      '## I3 — Promoted card',
+      '- **Status:** promoted',
+      '- **Insight:** Already in code.',
+      '',
+      '## I4 — Retired card',
+      '- **Status:** retired',
+      '- **Insight:** No longer needed.'
+    ].join('\n'));
+
+    const audit = spawnSync(process.execPath, [CLI, 'prune', '--dir', insDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(audit.status, 1);
+    const auditJson = JSON.parse(audit.stdout);
+    assert.ok(auditJson.findings.some((f) => /2 active cards \(max 1\)/.test(f.message)));
+    assert.equal(auditJson.findings.filter((f) => f.autoCleanable).length, 2);
+
+    // Raise cap to 2 and run --apply -> removes ONLY promoted/retired, keeps both active cards, re-run --strict PASSES
+    fs.writeFileSync(path.join(insDir, '.ystack.json'), JSON.stringify({ hygiene: { maxActiveInsights: 2 } }));
+    const applyRes = spawnSync(process.execPath, [CLI, 'prune', '--dir', insDir, '--apply', '--strict'], { encoding: 'utf8' });
+    assert.equal(applyRes.status, 0);
+    const afterText = fs.readFileSync(path.join(insDir, 'INSIGHTS.md'), 'utf8');
+    assert.match(afterText, /I1 — Keep me/);
+    assert.match(afterText, /I2 — Over cap/);
+    assert.doesNotMatch(afterText, /I3 — Promoted card/);
+    assert.doesNotMatch(afterText, /I4 — Retired card/);
+
+    const recheck = spawnSync(process.execPath, [CLI, 'prune', '--dir', insDir, '--strict'], { encoding: 'utf8' });
+    assert.equal(recheck.status, 0);
+  } finally {
+    fs.rmSync(insDir, { recursive: true, force: true });
+  }
+
+  // 3. verify-drift (covers + synced_commit) & path traversal rejection
+  const driftDir = makeTempDir('prune-drift');
+  try {
+    execFileSync('git', ['init', '-q', driftDir]);
+    execFileSync('git', ['-C', driftDir, 'config', 'user.email', 'test@example.com']);
+    execFileSync('git', ['-C', driftDir, 'config', 'user.name', 'Test User']);
+    fs.mkdirSync(path.join(driftDir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(driftDir, 'src', 'app.js'), 'export const v = 1;\n');
+    execFileSync('git', ['-C', driftDir, 'add', '.']);
+    execFileSync('git', ['-C', driftDir, 'commit', '-q', '-m', 'base']);
+    const baseSha = execFileSync('git', ['-C', driftDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+
+    const verifySkill = path.join(driftDir, '.ystack', 'verify-demo', 'SKILL.md');
+    fs.mkdirSync(path.dirname(verifySkill), { recursive: true });
+    fs.writeFileSync(verifySkill, `---\nname: verify-demo\nsynced_commit: ${baseSha}\ncovers:\n  - src/app.js\n---\n# Demo\n`);
+
+    const cleanDrift = spawnSync(process.execPath, [CLI, 'prune', '--dir', driftDir, '--strict'], { encoding: 'utf8' });
+    assert.equal(cleanDrift.status, 0, 'clean verify-demo must pass');
+
+    // Modify covered file and commit -> MUST FAIL --strict
+    fs.writeFileSync(path.join(driftDir, 'src', 'app.js'), 'export const v = 2;\n');
+    execFileSync('git', ['-C', driftDir, 'add', 'src/app.js']);
+    execFileSync('git', ['-C', driftDir, 'commit', '-q', '-m', 'change app']);
+    const drifted = spawnSync(process.execPath, [CLI, 'prune', '--dir', driftDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(drifted.status, 1);
+    assert.ok(JSON.parse(drifted.stdout).findings.some((f) => f.category === 'verify-drift' && /src\/app\.js/.test(f.message)));
+
+    // Path traversal in covers -> MUST FAIL with error
+    fs.writeFileSync(verifySkill, `---\nname: verify-demo\nsynced_commit: ${baseSha}\ncovers: ../../etc/passwd\n---\n# Bad\n`);
+    const trav = spawnSync(process.execPath, [CLI, 'prune', '--dir', driftDir, '--json'], { encoding: 'utf8' });
+    assert.equal(trav.status, 1);
+    assert.ok(JSON.parse(trav.stdout).findings.some((f) => /Path traversal.*rejected/.test(f.message)));
+  } finally {
+    fs.rmSync(driftDir, { recursive: true, force: true });
+  }
+
+  // 4. stale-local-artifacts (broken symlink + 0-byte .tmp removed by --apply; normal files kept)
+  const staleDir = makeTempDir('prune-stale');
+  try {
+    const ys = path.join(staleDir, '.ystack');
+    fs.mkdirSync(ys, { recursive: true });
+    fs.symlinkSync(path.join(staleDir, 'does-not-exist'), path.join(ys, 'broken-link'));
+    fs.writeFileSync(path.join(ys, 'empty.tmp'), '');
+    fs.writeFileSync(path.join(ys, 'keep.txt'), 'important data\n');
+
+    const audit = spawnSync(process.execPath, [CLI, 'prune', '--dir', staleDir, '--strict'], { encoding: 'utf8' });
+    assert.equal(audit.status, 1);
+
+    const applied = spawnSync(process.execPath, [CLI, 'prune', '--dir', staleDir, '--apply', '--strict'], { encoding: 'utf8' });
+    assert.equal(applied.status, 0);
+    assert.ok(!fs.existsSync(path.join(ys, 'empty.tmp')));
+    assert.throws(() => fs.lstatSync(path.join(ys, 'broken-link')));
+    assert.equal(fs.readFileSync(path.join(ys, 'keep.txt'), 'utf8'), 'important data\n');
+  } finally {
+    fs.rmSync(staleDir, { recursive: true, force: true });
+  }
+
+  // 5. renewal-overdue (old date fails, malformed date fails, recent date passes)
+  const renDir = makeTempDir('prune-renewal');
+  try {
+    fs.writeFileSync(path.join(renDir, '.ystack.json'), JSON.stringify({ hygiene: { lastEvaluatedAt: '2020-01-01', renewalIntervalDays: 90 } }));
+    const oldRes = spawnSync(process.execPath, [CLI, 'prune', '--dir', renDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(oldRes.status, 1);
+    assert.ok(JSON.parse(oldRes.stdout).findings.some((f) => f.category === 'renewal-overdue'));
+
+    fs.writeFileSync(path.join(renDir, '.ystack.json'), JSON.stringify({ hygiene: { lastEvaluatedAt: 'not-a-date', renewalIntervalDays: 90 } }));
+    const badRes = spawnSync(process.execPath, [CLI, 'prune', '--dir', renDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(badRes.status, 1);
+    assert.ok(JSON.parse(badRes.stdout).findings.some((f) => f.category === 'renewal-overdue' && f.severity === 'error'));
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    fs.writeFileSync(path.join(renDir, '.ystack.json'), JSON.stringify({ hygiene: { lastEvaluatedAt: todayStr, renewalIntervalDays: 90 } }));
+    const freshRes = spawnSync(process.execPath, [CLI, 'prune', '--dir', renDir, '--strict'], { encoding: 'utf8' });
+    assert.equal(freshRes.status, 0);
+  } finally {
+    fs.rmSync(renDir, { recursive: true, force: true });
+  }
+});
+
+test('prune R1 P0/P1/adversarial hardening: safe INSIGHTS splicing, flag conflicts, config validation, chained symlinks, boundary match, and injection/escape guards', () => {
+  // P0-1a/b/c/d: indented heading preservation, CRLF + hard-break preservation, fenced code ignored, ambiguous card refusal
+  const insDir = makeTempDir('prune-r1-ins');
+  try {
+    const crlfFixture =
+      '## I1 — Retired\r\n- **Status:** retired\r\n- **Insight:** Old.  \r\n\r\n' +
+      ' ## I2 — Indented Active\r\n- **Status:** active\r\n- **Insight:** Keep hard break.  \r\n```md\r\n## Example\r\n- **Status:** retired\r\n```\r\n';
+    fs.writeFileSync(path.join(insDir, 'INSIGHTS.md'), crlfFixture);
+
+    // P0-2: --apply --dry-run MUST exit non-zero, output valid JSON on --json, and mutate NOTHING
+    const conflict = spawnSync(process.execPath, [CLI, 'prune', '--dir', insDir, '--apply', '--dry-run', '--json'], { encoding: 'utf8' });
+    assert.equal(conflict.status, 1);
+    const conflictJson = JSON.parse(conflict.stdout);
+    assert.equal(conflictJson.ok, false);
+    assert.match(conflictJson.error, /Conflicting options/);
+    assert.equal(fs.readFileSync(path.join(insDir, 'INSIGHTS.md'), 'utf8'), crlfFixture);
+
+    // Apply removes ONLY I1, preserving I2 byte-for-byte (CRLF, 1-space indent, trailing two-space hard break, fenced block)
+    const applied = spawnSync(process.execPath, [CLI, 'prune', '--dir', insDir, '--apply', '--strict'], { encoding: 'utf8' });
+    assert.equal(applied.status, 0);
+    const expectedRemaining = ' ## I2 — Indented Active\r\n- **Status:** active\r\n- **Insight:** Keep hard break.  \r\n```md\r\n## Example\r\n- **Status:** retired\r\n```\r\n';
+    assert.equal(fs.readFileSync(path.join(insDir, 'INSIGHTS.md'), 'utf8'), expectedRemaining);
+
+    // Multiple Status declarations inside one card -> ambiguous-insight-card, NEVER auto-deleted
+    const ambigFixture = '## I3 — Ambiguous\n- **Status:** retired\n- **Status:** active\n';
+    fs.writeFileSync(path.join(insDir, 'INSIGHTS.md'), ambigFixture);
+    const ambigRes = spawnSync(process.execPath, [CLI, 'prune', '--dir', insDir, '--apply', '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(ambigRes.status, 1);
+    assert.ok(JSON.parse(ambigRes.stdout).findings.some((f) => f.category === 'ambiguous-insight-card'));
+    assert.equal(fs.readFileSync(path.join(insDir, 'INSIGHTS.md'), 'utf8'), ambigFixture);
+
+    // R2-1a: 4-space indented code example with `- **Status:** retired` MUST NOT trigger deletion
+    const indentedCodeFixture = '## I4 — Active With Code Example\n- **Status:** active\n\n    - **Status:** retired\n';
+    fs.writeFileSync(path.join(insDir, 'INSIGHTS.md'), indentedCodeFixture);
+    const indRes = spawnSync(process.execPath, [CLI, 'prune', '--dir', insDir, '--apply', '--strict'], { encoding: 'utf8' });
+    assert.equal(indRes.status, 0);
+    assert.equal(fs.readFileSync(path.join(insDir, 'INSIGHTS.md'), 'utf8'), indentedCodeFixture);
+
+    // R2-1b: `- **Status:** retired-pending` MUST NOT match `retired` or be deleted
+    const hyphenStatusFixture = '## I5 — Pending Retirement\n- **Status:** retired-pending\n';
+    fs.writeFileSync(path.join(insDir, 'INSIGHTS.md'), hyphenStatusFixture);
+    const hyphRes = spawnSync(process.execPath, [CLI, 'prune', '--dir', insDir, '--apply', '--strict'], { encoding: 'utf8' });
+    assert.equal(hyphRes.status, 0);
+    assert.equal(fs.readFileSync(path.join(insDir, 'INSIGHTS.md'), 'utf8'), hyphenStatusFixture);
+
+    // R2-1c: Retired `## I1` followed by `# Appendix` MUST remove ONLY `## I1` and preserve `# Appendix` verbatim
+    const appendixFixture = '## I1 — Retired\n- **Status:** retired\n\n# Appendix\nImportant reference notes.\n';
+    fs.writeFileSync(path.join(insDir, 'INSIGHTS.md'), appendixFixture);
+    const appRes = spawnSync(process.execPath, [CLI, 'prune', '--dir', insDir, '--apply', '--strict'], { encoding: 'utf8' });
+    assert.equal(appRes.status, 0);
+    assert.equal(fs.readFileSync(path.join(insDir, 'INSIGHTS.md'), 'utf8'), '# Appendix\nImportant reference notes.\n');
+  } finally {
+    fs.rmSync(insDir, { recursive: true, force: true });
+  }
+
+  // P1-3: nonexistent --dir MUST exit non-zero
+  const missingRes = spawnSync(process.execPath, [CLI, 'prune', '--dir', '/nonexistent/ystack-missing-dir', '--strict'], { encoding: 'utf8' });
+  assert.notEqual(missingRes.status, 0);
+
+  // P1-4 & P1-5: invalid hygiene config values & invalid --as-of with --json
+  const cfgDir = makeTempDir('prune-r1-cfg');
+  try {
+    for (const badHygiene of [
+      { renewalIntervalDays: 'oops', lastEvaluatedAt: '2026-12-30' },
+      { renewalIntervalDays: -5, lastEvaluatedAt: '2026-12-30' },
+      { renewalIntervalDays: 1.5, lastEvaluatedAt: '2026-12-30' },
+      { maxActiveInsights: 'bad' },
+      { maxActiveInsights: null, renewalIntervalDays: null }
+    ]) {
+      fs.writeFileSync(path.join(cfgDir, '.ystack.json'), JSON.stringify({ hygiene: badHygiene }));
+      const r = spawnSync(process.execPath, [CLI, 'prune', '--dir', cfgDir, '--strict', '--json'], { encoding: 'utf8' });
+      assert.equal(r.status, 1, `must fail on invalid hygiene: ${JSON.stringify(badHygiene)}`);
+      assert.ok(JSON.parse(r.stdout).findings.some((f) => f.category === 'invalid-hygiene-config'));
+    }
+
+    fs.writeFileSync(path.join(cfgDir, '.ystack.json'), JSON.stringify({ hygiene: { maxActiveInsights: 30, renewalIntervalDays: 90, lastEvaluatedAt: null } }));
+    for (const badDate of ['bad', '2026-02-31']) {
+      const r = spawnSync(process.execPath, [CLI, 'prune', '--dir', cfgDir, '--as-of', badDate, '--json'], { encoding: 'utf8' });
+      assert.equal(r.status, 1);
+      const parsed = JSON.parse(r.stdout);
+      assert.equal(parsed.ok, false);
+      assert.match(parsed.error, /Invalid --as-of date/);
+    }
+  } finally {
+    fs.rmSync(cfgDir, { recursive: true, force: true });
+  }
+
+  // P1-6: newly initialized project has lastEvaluatedAt: null and passes --as-of 2027-03-31 --strict
+  const initDir = makeTempDir('prune-r1-init');
+  try {
+    runCli(['init', '--profile', 'elemental', '--dir', initDir]);
+    const futureRes = spawnSync(process.execPath, [CLI, 'prune', '--dir', initDir, '--as-of', '2027-03-31', '--strict'], { encoding: 'utf8' });
+    assert.equal(futureRes.status, 0);
+  } finally {
+    fs.rmSync(initDir, { recursive: true, force: true });
+  }
+
+  // P1-7 & P1-9b: chained broken symlink fixpoint + symlinked dir escape guard
+  const chainDir = makeTempDir('prune-r1-chain');
+  const outsideDir = makeTempDir('prune-r1-outside');
+  try {
+    fs.writeFileSync(path.join(outsideDir, 'keep.tmp'), '');
+    const ys = path.join(chainDir, '.ystack');
+    fs.mkdirSync(ys, { recursive: true });
+    fs.writeFileSync(path.join(ys, 'z.tmp'), '');
+    fs.symlinkSync(path.join(ys, 'z.tmp'), path.join(ys, 'a-link'));
+    fs.symlinkSync(outsideDir, path.join(ys, 'escape'), 'dir');
+
+    const applyRes = spawnSync(process.execPath, [CLI, 'prune', '--dir', chainDir, '--apply', '--strict'], { encoding: 'utf8' });
+    assert.equal(applyRes.status, 0, 'chained z.tmp + a-link must be fully cleaned in --apply');
+    assert.ok(!fs.existsSync(path.join(ys, 'z.tmp')));
+    assert.throws(() => fs.lstatSync(path.join(ys, 'a-link')));
+    assert.ok(fs.existsSync(path.join(outsideDir, 'keep.tmp')), 'outside symlink target keep.tmp must NEVER be deleted');
+
+    const followUp = spawnSync(process.execPath, [CLI, 'prune', '--dir', chainDir, '--strict'], { encoding: 'utf8' });
+    assert.equal(followUp.status, 0, 'post-apply --strict recheck must agree 100%');
+  } finally {
+    fs.rmSync(chainDir, { recursive: true, force: true });
+    fs.rmSync(outsideDir, { recursive: true, force: true });
+  }
+
+  // P1-8: orphan-templates boundary matching & docs/ scanning
+  const tplDir = makeTempDir('prune-r1-tpl');
+  try {
+    fs.mkdirSync(path.join(tplDir, 'templates'), { recursive: true });
+    fs.mkdirSync(path.join(tplDir, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(tplDir, 'templates', 'a.md'), '# unused a\n');
+    fs.writeFileSync(path.join(tplDir, 'templates', 'used.md'), '# used\n');
+    fs.writeFileSync(path.join(tplDir, 'README.md'), 'See data.md and templates/éa.md for details.\n');
+    fs.writeFileSync(path.join(tplDir, 'docs', 'index.md'), 'Copy templates/used.md.\n');
+
+    const res = spawnSync(process.execPath, [CLI, 'prune', '--dir', tplDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(res.status, 1);
+    const findings = JSON.parse(res.stdout).findings;
+    assert.ok(findings.some((f) => f.category === 'orphan-templates' && f.path === 'templates/a.md'));
+    assert.ok(!findings.some((f) => f.path === 'templates/used.md'));
+  } finally {
+    fs.rmSync(tplDir, { recursive: true, force: true });
+  }
+
+  // P1-9a: synced_commit injection --output=/tmp/pwn rejected cleanly with zero file created
+  const injDir = makeTempDir('prune-r1-inj');
+  const pwnFile = path.join(os.tmpdir(), `ystack-pwn-${Date.now()}`);
+  try {
+    execFileSync('git', ['init', '-q', injDir]);
+    execFileSync('git', ['-C', injDir, 'config', 'user.email', 'test@example.com']);
+    execFileSync('git', ['-C', injDir, 'config', 'user.name', 'Test User']);
+    fs.writeFileSync(path.join(injDir, 'a.txt'), 'hi\n');
+    execFileSync('git', ['-C', injDir, 'add', '.']);
+    execFileSync('git', ['-C', injDir, 'commit', '-q', '-m', 'init']);
+
+    const vs = path.join(injDir, '.ystack', 'verify-inj', 'SKILL.md');
+    fs.mkdirSync(path.dirname(vs), { recursive: true });
+    fs.writeFileSync(vs, `---\nname: verify-inj\nsynced_commit: --output=${pwnFile}\ncovers: a.txt\n---\n# Bad\n`);
+
+    const res = spawnSync(process.execPath, [CLI, 'prune', '--dir', injDir, '--json'], { encoding: 'utf8' });
+    assert.equal(res.status, 1);
+    assert.ok(JSON.parse(res.stdout).findings.some((f) => /Unsafe or invalid synced_commit/.test(f.message)));
+    assert.ok(!fs.existsSync(pwnFile), 'git injection must not create any file');
+  } finally {
+    fs.rmSync(injDir, { recursive: true, force: true });
+    if (fs.existsSync(pwnFile)) fs.unlinkSync(pwnFile);
   }
 });

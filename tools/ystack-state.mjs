@@ -15,10 +15,25 @@ export const DEFAULT_SENSITIVE_PATHS = [
   'security/'
 ];
 
+export const DEFAULT_REVIEW_CONFIG = {
+  strategy: 'static-first-cross-family-pool',
+  crossFamilyPool: ['codex', 'claude'],
+  selectionPolicy: 'quota-aware-free-choice',
+  adversarialSecurityHarness: 'antigravity',
+  maxReworkRounds: 2
+};
+
 export function loadProjectConfig(dir) {
   const cfgPath = path.join(dir, '.ystack.json');
   if (!fs.existsSync(cfgPath)) return null;
-  return JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  return {
+    ...parsed,
+    review: {
+      ...DEFAULT_REVIEW_CONFIG,
+      ...(parsed.review && typeof parsed.review === 'object' ? parsed.review : {})
+    }
+  };
 }
 
 export function listActiveTasks(dir) {

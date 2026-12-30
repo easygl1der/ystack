@@ -1,0 +1,44 @@
+name: YStack Zero-Token Gardener
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gardener:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run automated test suite
+        run: node --test tests/*.test.mjs
+
+      - name: Verify budgets, strict YAML, and pure-Markdown hygiene
+        run: node bin/ystack.mjs doctor --strict
+
+      - name: Run 6-gate supply-chain vet
+        run: node bin/ystack.mjs vet .
+
+      - name: Run Able-to-Fail eval smoke test
+        run: node bin/ystack.mjs eval
+
+      - name: Verify self-dogfooded PRINCIPLES.md and GOALS.md
+        run: node bin/ystack.mjs check --dir .
+
+      - name: Run deterministic prune hygiene check
+        run: node bin/ystack.mjs prune --dir . --strict
