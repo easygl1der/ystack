@@ -95,12 +95,12 @@ export function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`ystack v1.1.0 — Elemental, Orca-native multi-harness personal multi-agent OS
+  console.log(`ystack v1.2.0 — Elemental, Orca-native multi-harness personal multi-agent OS
 
 Usage:
-  ystack init   [--profile elemental|cli|web|mobile|full] [--dir <path>]
+  ystack init   [--profile elemental|visual|cli|web|mobile|full] [--dir <path>]
   ystack status [--dir <path>] [--json]
-  ystack sync   [--profile elemental|cli|web|mobile|full] [--dry-run] [--targets antigravity,claude,codex,cursor] [--dest <dir>]
+  ystack sync   [--profile elemental|visual|cli|web|mobile|full] [--dry-run] [--targets antigravity,claude,codex,cursor] [--dest <dir>]
   ystack hooks  [--dry-run] [--dest <dir>]
   ystack doctor [--dir <path>] [--strict]
   ystack vet    <dir>
@@ -256,6 +256,12 @@ function cmdDoctor(args) {
   console.log(`Core skills (${report.coreSkills.length}, max 260 B fm):`);
   for (const s of report.coreSkills) {
     console.log(`  - ${s.name}: ${s.fmBytes} B`);
+  }
+  if (report.packSkills && report.packSkills.length > 0) {
+    console.log(`Optional pack skills (${report.packSkills.length}, max 249 B fm):`);
+    for (const s of report.packSkills) {
+      console.log(`  - ${s.name} [${s.pack}]: ${s.fmBytes} B`);
+    }
   }
   console.log(`Overlay skills (${report.overlaySkills.length}, max 300 B fm):`);
   for (const s of report.overlaySkills) {

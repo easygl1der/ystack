@@ -1,4 +1,4 @@
-# YStack v1.1.0
+# YStack v1.2.0
 
 > **Philosophy:** [PHILOSOPHY.md](PHILOSOPHY.md) | **Architecture & Blueprint:** [BLUEPRINT.md](BLUEPRINT.md) | **4-Arm Benchmark:** [evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md) | **Dogfood Contracts:** [PRINCIPLES.md](PRINCIPLES.md) · [GOALS.md](GOALS.md) · [INSIGHTS.md](INSIGHTS.md)
 
@@ -31,10 +31,11 @@ node bin/ystack.mjs hooks --dry-run
 | Profile | Packs Included | Skills | Rendered Frontmatter | Budget Ceiling |
 |---|---|---|---|---|
 | **`elemental`** (flagship) | `core-elemental` | 3 | **663 B** | 2,000 B |
+| **`visual`** (thin router) | `core-elemental`, `visual` | 4 | **873 B** | 2,500 B |
 | **`cli`** | `core-elemental`, `core-shortcuts` | 15 | **2,510 B** | 6,000 B |
-| **`web`** | `core-elemental`, `core-shortcuts`, `web` | 17 | **2,839 B** | 8,000 B |
-| **`mobile`** | `core-elemental`, `core-shortcuts`, `mobile` | 17 | **2,820 B** | 8,000 B |
-| **`full`** | `core-elemental`, `core-shortcuts`, `web`, `mobile`, `formal` | 20 | **3,342 B** | 12,000 B |
+| **`web`** | `core-elemental`, `core-shortcuts`, `visual`, `web` | 18 | **3,049 B** | 8,000 B |
+| **`mobile`** | `core-elemental`, `core-shortcuts`, `visual`, `mobile` | 18 | **3,030 B** | 8,000 B |
+| **`full`** | `core-elemental`, `core-shortcuts`, `visual`, `web`, `mobile`, `formal` | 21 | **3,552 B** | 12,000 B |
 
 ## Architecture Overview
 
@@ -53,11 +54,11 @@ flowchart LR
 
 | Command | Purpose |
 |---|---|
-| `ystack init [--profile elemental\|cli\|web\|mobile\|full] [--dir <path>]` | Detect stack, write `.ystack.json`, scaffold missing `PRINCIPLES.md`, `GOALS.md`, `INSIGHTS.md`, `DESIGN.md` |
+| `ystack init [--profile elemental\|visual\|cli\|web\|mobile\|full] [--dir <path>]` | Detect stack, write `.ystack.json`, scaffold missing `PRINCIPLES.md`, `GOALS.md`, `INSIGHTS.md`, `DESIGN.md` |
 | `ystack status [--dir <path>] [--json]` | Read `.ystack/active/` + `git diff`, compute lane (`fast\|standard\|full` with unioned sensitive-path auto-escalation), and surface the quota-aware dual cross-family review pool (`codex`/`claude`, max 2 rework rounds, adversarial security harness `antigravity`) |
-| `ystack sync [--profile elemental\|cli\|web\|mobile\|full] [--dry-run] [--targets ...] [--dest <dir>]` | Apply declarative overlays, prune stale managed symlinks, project per-skill symlinks (never touches `~/.agents/skills/`) |
+| `ystack sync [--profile elemental\|visual\|cli\|web\|mobile\|full] [--dry-run] [--targets ...] [--dest <dir>]` | Apply declarative overlays, materialize owned pack `references/*.md` (pruning stale refs), prune stale managed symlinks, project per-skill symlinks (never touches `~/.agents/skills/`) |
 | `ystack hooks [--dry-run] [--dest <dir>]` | Emit & non-destructively merge Antigravity `~/.gemini/config/hooks.json` and Claude/Codex `hooks.json` wired to fail-closed `ystack-guard.mjs` |
-| `ystack doctor [--dir <path>] [--strict]` | Verify 3 core skills `fm <= 260 B`, 17 overlays `fm <= 300 B`, strict YAML, 5 profile budgets, pure-Markdown zero raw HTML, zero secrets |
+| `ystack doctor [--dir <path>] [--strict]` | Verify 3 core skills `fm <= 260 B`, optional pack skills `fm <= 249 B` (`< 250 B`), 17 overlays `fm <= 300 B`, strict YAML, all 6 profile budgets (`elemental`, `visual`, `cli`, `web`, `mobile`, `full`), pure-Markdown zero raw HTML, zero secrets |
 | `ystack vet <dir>` | Run 6-gate supply-chain check (license allowlist, block pipe-to-shell, multiline silent downloads, credential reads, prompt injection) |
 | `ystack check [--dir <path>]` | Run bundled stdlib `tools/elemental.py` structural check on `PRINCIPLES.md`, `GOALS.md`, and `docs/research/` |
 | `ystack eval [smoke \| setup <dir> \| score <dir> [--json]]` | Run Able-to-Fail smoke test, scaffold S1–S4 synthetic fixtures, or score 20 deterministic objective probes |
