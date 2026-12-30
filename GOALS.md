@@ -7,7 +7,7 @@ How success is measured for `easygl1der/ystack`. Ordering = priority when goals 
 ### G1 — Lean Elemental Context Budget
 
 - **Metric:** Total UTF-8 bytes of rendered frontmatter for the flagship `elemental` profile
-- **Baseline:** 663 bytes across 3 elemental core skills (measured 2026-12-30)
+- **Baseline:** 655 bytes across 3 elemental core skills (measured 2026-12-30)
 - **Target:** <= 2000 bytes for `elemental` profile with every core skill <= 260 bytes and every overlay <= 300 bytes
 - **Guardrail:** Zero invalid YAML frontmatter, zero broken symlinks, zero duplicate skill names, and zero raw HTML tags in root Markdown docs
 - **Method:** `node bin/ystack.mjs doctor --strict`

@@ -12,6 +12,7 @@ const SECRET_PATTERNS = [
 ];
 
 const YAML_LEADING_INDICATOR_RE = /^[\[\{>\|\*&!%@`]/;
+const LEGACY_Y_SKILL_RE = /(?<![A-Za-z0-9_-])(?:y-taste|y-gate|y-swarm|y-lane|y-climb|y-stakeholder|y-verify-factory|y-orca|y-options|y-discover|y-research|y-init|y-help)(?![A-Za-z0-9_-])/;
 
 export const PURE_MARKDOWN_DOCS = [
   'PHILOSOPHY.md',
@@ -173,10 +174,6 @@ export function runDoctor(repoRoot, options = {}) {
   const perSkillMax = config.budgets?.perSkillFmMaxBytes ?? 300;
   const dropped = new Set(config.drop || []);
 
-  if (!dropped.has('ketchup-video')) {
-    errors.push('ystack.json must explicitly drop "ketchup-video"');
-  }
-
   const seenNames = new Map();
   const coreSkills = [];
   const coreDir = path.join(repoRoot, 'core');
@@ -216,6 +213,10 @@ export function runDoctor(repoRoot, options = {}) {
       }
       if (fm.bytes > coreMax) {
         errors.push(`core/${dirName}/SKILL.md: frontmatter ${fm.bytes} B exceeds ${coreMax} B`);
+      }
+      const coreHtmlHit = findRawHtmlInMarkdown(content);
+      if (coreHtmlHit) {
+        errors.push(`core/${dirName}/SKILL.md: raw HTML tag "${coreHtmlHit}" is prohibited in pure-Markdown core skills`);
       }
       if (seenNames.has(skillName)) {
         errors.push(`Duplicate skill name "${skillName}" (${seenNames.get(skillName)} and core/${dirName})`);
@@ -341,7 +342,7 @@ export function runDoctor(repoRoot, options = {}) {
 
   const coreBytes = new Map(coreSkills.map((s) => [s.name, s.fmBytes]));
   const packBytes = new Map(packSkills.map((s) => [`${s.pack}/${s.name}`, s.fmBytes]));
-  const overlayBytes = new Map(overlaySkills.map((s) => [s.name, s.fmBytes]));
+  const overlayBytes = new Map(overlaySkills.map((s) => [`${s.pack}/${s.name}`, s.fmBytes]));
 
   const profileBudgets = {};
   for (const [profileName, packList] of Object.entries(config.profiles || {})) {
@@ -350,14 +351,14 @@ export function runDoctor(repoRoot, options = {}) {
     for (const pack of packList) {
       for (const skillName of config.packs?.[pack] || []) {
         let bytes;
-        if (coreBytes.has(skillName)) {
+        if (pack === 'core-elemental' && coreBytes.has(skillName)) {
           bytes = coreBytes.get(skillName);
         } else if (packBytes.has(`${pack}/${skillName}`)) {
           bytes = packBytes.get(`${pack}/${skillName}`);
-        } else if (overlayBytes.has(skillName)) {
-          bytes = overlayBytes.get(skillName);
+        } else if (overlayBytes.has(`${pack}/${skillName}`)) {
+          bytes = overlayBytes.get(`${pack}/${skillName}`);
         } else {
-          errors.push(`Profile "${profileName}" pack "${pack}" references missing skill "${skillName}" (expected core/${skillName}, packs/${pack}/${skillName}, or overlays/)`);
+          errors.push(`Profile "${profileName}" pack "${pack}" references missing skill "${skillName}" (expected ${pack === 'core-elemental' ? `core/${skillName}, ` : ''}packs/${pack}/${skillName}, or overlays/${pack}/)`);
           continue;
         }
         totalBytes += bytes;
@@ -371,13 +372,40 @@ export function runDoctor(repoRoot, options = {}) {
     }
   }
 
-  // Pure-Markdown zero raw-HTML gate on root & benchmark human-facing docs
+  // Pure-Markdown zero raw-HTML gate on root docs, benchmark docs, and recursively across core/ & templates/
   for (const relDoc of PURE_MARKDOWN_DOCS) {
     const docPath = path.join(repoRoot, relDoc);
     if (!fs.existsSync(docPath)) continue;
     const htmlHit = findRawHtmlInMarkdown(fs.readFileSync(docPath, 'utf8'));
     if (htmlHit) {
       errors.push(`${relDoc}: raw HTML tag "${htmlHit}" is prohibited in pure-Markdown docs`);
+    }
+  }
+  for (const mdRoot of ['core', 'templates']) {
+    const dirFull = path.join(repoRoot, mdRoot);
+    if (!fs.existsSync(dirFull) || !fs.statSync(dirFull).isDirectory()) continue;
+    for (const entry of walkFiles(dirFull)) {
+      if (entry.isSymlink || !entry.path.endsWith('.md')) continue;
+      const relMd = path.relative(repoRoot, entry.path);
+      const htmlHit = findRawHtmlInMarkdown(fs.readFileSync(entry.path, 'utf8'));
+      if (htmlHit) {
+        errors.push(`${relMd}: raw HTML tag "${htmlHit}" is prohibited in pure-Markdown ${mdRoot}`);
+      }
+    }
+  }
+
+  // Dead legacy y-* skill reference check across core/, packs/, overlays/, and templates/
+  for (const checkDir of ['core', 'packs', 'overlays', 'templates']) {
+    const dirFull = path.join(repoRoot, checkDir);
+    if (!fs.existsSync(dirFull)) continue;
+    for (const entry of walkFiles(dirFull)) {
+      if (entry.isSymlink) continue;
+      const rel = path.relative(repoRoot, entry.path);
+      const text = fs.readFileSync(entry.path, 'utf8');
+      const m = text.match(LEGACY_Y_SKILL_RE);
+      if (m) {
+        errors.push(`${rel}: dead legacy skill reference "${m[0]}" is prohibited`);
+      }
     }
   }
 

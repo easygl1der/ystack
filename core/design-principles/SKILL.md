@@ -19,7 +19,8 @@ description: "Decision & communication compass: conclusion first, objective bugs
 - Read all received history, notes, and rules first; delete 100% of already-answered questions (move them to a concise *Already Confirmed [with citation]* section).
 - **No Silence = Approval on Money / Accounting / Permissions / Approvers**: Never state "if left blank, we will auto-apply default X" for financial splits, accounting close rules, permissions, or backup approvers. Present neutral choices or mark proposed options *"Requires explicit confirmation; do not auto-apply on silence"*. Never invent backup approvers.
 
-## 4. Lanes, Fail-Closed RBAC & Runtime Hygiene
-- **Fast Lane** (`<= 2` low-risk files, `<= 80` lines): Zero ceremony, direct fix + targeted test.
-- **Full Lane** (Auth, RBAC, Money, DB, UI structure): Strict **contract-scoped fail-closed RBAC**—allow privileged/cross-tenant reads ONLY for explicit contract-defined roles (e.g., `role === 'admin'`); NEVER invent unrequested roles (`super_admin`), NEVER grant unscoped tenantless admins all rows unless explicitly requested and authorized, and fail-closed on missing/unknown roles or null/malformed rows.
-- **Context & Autonomy**: Track the `~400K` absolute auto-compact sweet spot (`70–80%` on 512K / `40%` on 1M). Execute reversible work autonomously; pause ONLY on the 4 red lines (live money/billing, widening sensitive visibility/comms, irreversible prod deletes/history rewrites, paid spend/credentials/public launch).
+## 4. Three Lanes, Fail-Closed Access & Runtime Hygiene
+- **Fast Lane** (`<= 2` low-risk files, `<= 80` net lines): Direct fix + targeted test, zero ceremony.
+- **Standard Lane** (medium multi-file non-sensitive changes): Targeted tests + concise summary of changes and verification.
+- **Full Lane** (auth, permissions, money, DB, or UI structure): Strict **contract-scoped fail-closed RBAC**—enforce contract-defined roles strictly; never invent unrequested roles; fail-closed on missing/unknown roles, unscoped privileged queries, or null/malformed rows; require independent blind review.
+- **Context & Autonomy**: Compact proactively before late-context degradation per the active harness's sweet-spot budget. Execute reversible work autonomously; pause ONLY on the 4 red lines (live money/billing, widening sensitive visibility/comms, irreversible prod deletes/history rewrites, paid spend/credentials/public launch).

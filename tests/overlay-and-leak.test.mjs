@@ -24,14 +24,17 @@ function walkRepoFiles(dir, ignore = new Set(['.git', 'node_modules', '.ystack']
   return out;
 }
 
-test('applyOverlay is idempotent, enforces fm <= 300 B, and strips silent network downloads', () => {
-  const overlayPath = path.join(REPO_ROOT, 'overlays', 'web', 'impeccable.overlay.json');
-  const overlay = JSON.parse(fs.readFileSync(overlayPath, 'utf8'));
+test('applyOverlay is idempotent, enforces fm <= 300 B, and strips silent network downloads without raw HTML', () => {
+  const overlayPath = path.join(REPO_ROOT, 'overlays', 'web', 'break-ui.overlay.json');
+  const overlay = {
+    ...JSON.parse(fs.readFileSync(overlayPath, 'utf8')),
+    stripPatterns: ['curl\\s+[^\\n]*\\|\\s*(?:ba)?sh']
+  };
 
   const longDesc = 'A '.repeat(200) + 'very long upstream description';
   const badUpstream = [
     '---',
-    'name: impeccable',
+    'name: break-ui',
     'disable-model-invocation: true',
     `description: ${longDesc}`,
     '---',
@@ -45,10 +48,11 @@ test('applyOverlay is idempotent, enforces fm <= 300 B, and strips silent networ
 
   assert.ok(first.fmBytes <= 300, `expected fmBytes <= 300, got ${first.fmBytes}`);
   assert.doesNotMatch(first.content, /disable-model-invocation/i);
-  assert.match(first.content, /network auto-download disabled/);
+  assert.match(first.content, /\[stripped by ystack overlay: network auto-download disabled\]/);
+  assert.doesNotMatch(first.content, /<!--/, 'stripped overlay placeholder must not emit raw HTML comments');
   assert.equal(first.renderedHash, second.renderedHash, 'applyOverlay must be idempotent');
 
-  const oversized = { ...overlay, frontmatter: { name: 'impeccable', description: longDesc } };
+  const oversized = { ...overlay, frontmatter: { name: 'break-ui', description: longDesc } };
   const trimmed = applyOverlay(oversized);
   assert.ok(trimmed.fmBytes <= 300, `expected trimmed fmBytes <= 300, got ${trimmed.fmBytes}`);
 });
