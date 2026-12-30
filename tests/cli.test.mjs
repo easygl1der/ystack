@@ -54,20 +54,39 @@ test('doctor --strict passes with 3 elemental core skills <= 260 B, 17 overlays 
   assert.match(out, /design-principles:/);
   assert.match(out, /project-goals:/);
   assert.match(out, /empirical-research:/);
-  assert.match(out, /- elemental: 3 skills,/);
-  assert.match(out, /- full: 20 skills,/);
+  assert.match(out, /- elemental: 3 skills, 663 B \/ 2000 B/);
+  assert.match(out, /- visual: 4 skills, 873 B \/ 2500 B/);
+  assert.match(out, /- full: 21 skills,/);
+  assert.match(out, /visualize \[visual\]: 210 B/);
   assert.match(out, /DOCTOR: PASS/);
 
-  // Pure-Markdown raw HTML gate must fail if raw HTML appears in README.md
+  // Pure-Markdown raw HTML gate must fail if raw HTML appears in README.md or pack references
   const badRepo = makeTempDir('doctor-html');
   try {
     fs.copyFileSync(path.join(REPO_ROOT, 'ystack.json'), path.join(badRepo, 'ystack.json'));
     fs.cpSync(path.join(REPO_ROOT, 'core'), path.join(badRepo, 'core'), { recursive: true });
+    fs.cpSync(path.join(REPO_ROOT, 'packs'), path.join(badRepo, 'packs'), { recursive: true });
     fs.cpSync(path.join(REPO_ROOT, 'overlays'), path.join(badRepo, 'overlays'), { recursive: true });
     fs.writeFileSync(path.join(badRepo, 'README.md'), '# Demo\n<details><summary>Bad</summary></details>\n');
     const rep = runDoctor(badRepo, { strict: true });
     assert.equal(rep.ok, false, 'doctor must reject raw HTML in README.md');
     assert.ok(rep.errors.some((e) => /README\.md: raw HTML tag/.test(e)));
+
+    // Oversized optional pack frontmatter (> 249 B) and raw HTML in pack references MUST FAIL doctor --strict
+    fs.writeFileSync(path.join(badRepo, 'README.md'), '# Clean\n');
+    fs.writeFileSync(
+      path.join(badRepo, 'packs', 'visual', 'visualize', 'SKILL.md'),
+      `---\nname: visualize\ndescription: "${'x'.repeat(240)}"\n---\n# Too long\n`
+    );
+    fs.writeFileSync(
+      path.join(badRepo, 'packs', 'visual', 'visualize', 'references', 'image-generation.md'),
+      '# Bad ref\n<img src="x">\n'
+    );
+    const badPack = runDoctor(badRepo, { strict: true });
+    assert.equal(badPack.ok, false, 'doctor must reject oversized optional pack fm and raw HTML in pack references');
+    assert.ok(badPack.errors.some((e) => /exceeds 249 B/.test(e)));
+    assert.ok(badPack.errors.some((e) => /references\/image-generation\.md: raw HTML tag/.test(e)));
+    fs.cpSync(path.join(REPO_ROOT, 'packs'), path.join(badRepo, 'packs'), { recursive: true });
 
     // P0-2: unquoted colon-space in YAML frontmatter MUST FAIL doctor --strict
     fs.writeFileSync(path.join(badRepo, 'README.md'), '# Clean\n');
@@ -75,6 +94,24 @@ test('doctor --strict passes with 3 elemental core skills <= 260 B, 17 overlays 
     const badYaml = runDoctor(badRepo, { strict: true });
     assert.equal(badYaml.ok, false, 'doctor must reject unquoted ": " YAML frontmatter');
     assert.ok(badYaml.errors.some((e) => /BLOCK_AS_IMPLICIT_KEY/.test(e)));
+
+    // P1-1: duplicate YAML key and missing space after colon MUST FAIL doctor --strict
+    fs.writeFileSync(path.join(badRepo, 'core', 'design-principles', 'SKILL.md'), '---\nname: design-principles\ndescription: "one"\ndescription: "two"\n---\n# Dup\n');
+    const dupYaml = runDoctor(badRepo, { strict: true });
+    assert.equal(dupYaml.ok, false, 'doctor must reject duplicate YAML keys');
+    assert.ok(dupYaml.errors.some((e) => /duplicate YAML key "description"/.test(e)));
+
+    fs.writeFileSync(path.join(badRepo, 'core', 'design-principles', 'SKILL.md'), '---\nname: design-principles\ndescription:wrong\n---\n# NoSpace\n');
+    const noSpaceYaml = runDoctor(badRepo, { strict: true });
+    assert.equal(noSpaceYaml.ok, false, 'doctor must reject missing space after colon');
+    assert.ok(noSpaceYaml.errors.some((e) => /invalid YAML frontmatter line/.test(e)));
+    fs.cpSync(path.join(REPO_ROOT, 'core'), path.join(badRepo, 'core'), { recursive: true });
+
+    // P1-2: renaming packs/visual/ -> packs/moved/ without updating ystack.json MUST FAIL doctor --strict
+    fs.renameSync(path.join(badRepo, 'packs', 'visual'), path.join(badRepo, 'packs', 'moved'));
+    const movedPack = runDoctor(badRepo, { strict: true });
+    assert.equal(movedPack.ok, false, 'doctor must validate exact (pack, skillName) path resolution');
+    assert.ok(movedPack.errors.some((e) => /pack "visual" references missing skill "visualize"/.test(e)));
   } finally {
     fs.rmSync(badRepo, { recursive: true, force: true });
   }
@@ -102,7 +139,7 @@ test('symlinked CLI executable runs help and rejects invalid command (P0-1) and 
 
     const helpRes = spawnSync(process.execPath, [linkPath, 'help'], { encoding: 'utf8' });
     assert.equal(helpRes.status, 0);
-    assert.match(helpRes.stdout, /ystack v1\.1\.0/);
+    assert.match(helpRes.stdout, /ystack v1\.2\.0/);
 
     const badRes = spawnSync(process.execPath, [linkPath, 'invalid'], { encoding: 'utf8' });
     assert.equal(badRes.status, 1);
@@ -208,6 +245,17 @@ test('sync supports elemental profile, preserves user-owned & alias skills, prun
     const elemOut = runCli(['sync', '--profile', 'elemental', '--dest', dest]);
     assert.match(elemOut, /skills materialized: 3 \(unfetched upstream overlays using fallback: 0\)/);
     assert.ok(fs.lstatSync(path.join(dest, '.gemini', 'skills', 'design-principles')).isSymbolicLink());
+
+    // Visual profile syncs 4 skills (3 elemental + visualize), materializes references/*.md, and prunes stale refs
+    const visOut = runCli(['sync', '--profile', 'visual', '--dest', dest]);
+    assert.match(visOut, /skills materialized: 4 \(unfetched upstream overlays using fallback: 0\)/);
+    const visRefsDir = path.join(dest, 'active', 'visualize', 'references');
+    assert.ok(fs.existsSync(path.join(visRefsDir, 'image-generation.md')));
+    assert.ok(fs.existsSync(path.join(visRefsDir, 'html-visuals-and-charts.md')));
+    const staleRef = path.join(visRefsDir, 'obsolete-ref.md');
+    fs.writeFileSync(staleRef, '# stale\n');
+    runCli(['sync', '--profile', 'visual', '--dest', dest]);
+    assert.ok(!fs.existsSync(staleRef), 'stale removed reference file must be pruned on re-sync');
 
     // Pre-create a user-owned skill directory at .gemini/skills/project-goals
     fs.unlinkSync(path.join(dest, '.gemini', 'skills', 'project-goals'));
@@ -540,6 +588,8 @@ test('prune detects all 5 hygiene categories (Able-to-Fail) and --apply cleans o
     fs.writeFileSync(path.join(orphanDir, 'ystack.json'), JSON.stringify({ packs: { 'core-elemental': [] } }));
     fs.mkdirSync(path.join(orphanDir, 'overlays', 'extra'), { recursive: true });
     fs.writeFileSync(path.join(orphanDir, 'overlays', 'extra', 'unused.overlay.json'), JSON.stringify({ skill: 'unused-skill' }));
+    fs.mkdirSync(path.join(orphanDir, 'packs', 'visual', 'orphan-skill'), { recursive: true });
+    fs.writeFileSync(path.join(orphanDir, 'packs', 'visual', 'orphan-skill', 'SKILL.md'), '---\nname: orphan-skill\ndescription: "unused"\n---\n# Unused\n');
     fs.mkdirSync(path.join(orphanDir, 'templates'), { recursive: true });
     fs.writeFileSync(path.join(orphanDir, 'templates', 'dead-template.md'), '# unused\n');
 
@@ -547,6 +597,7 @@ test('prune detects all 5 hygiene categories (Able-to-Fail) and --apply cleans o
     assert.equal(res.status, 1);
     const parsed = JSON.parse(res.stdout);
     assert.ok(parsed.findings.some((f) => f.category === 'orphan-overlays'));
+    assert.ok(parsed.findings.some((f) => f.category === 'orphan-pack-skills'));
     assert.ok(parsed.findings.some((f) => f.category === 'orphan-templates'));
   } finally {
     fs.rmSync(orphanDir, { recursive: true, force: true });

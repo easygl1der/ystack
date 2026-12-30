@@ -1,4 +1,4 @@
-# YStack v1.1.0 Living Architecture & Blueprint
+# YStack v1.2.0 Living Architecture & Blueprint
 
 > **Philosophy:** [PHILOSOPHY.md](PHILOSOPHY.md) | **Benchmark Data:** [evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md) | **Principles:** [PRINCIPLES.md](PRINCIPLES.md) | **Goals:** [GOALS.md](GOALS.md) | **Insights:** [INSIGHTS.md](INSIGHTS.md)
 > **Purpose:** Single source of truth for YStack's architecture, Poteto L1–L7 spine, elemental skills, overlays, and repo layout. Edit any `> Review Notes:` slot directly in Git, Obsidian, or Orca and sync changes back into `core/*/SKILL.md` verified by `ystack doctor --strict`.
@@ -64,7 +64,18 @@ In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RES
 
 ---
 
-## 3. Optional Upstream Shortcuts & Domain Overlays (`[O1]` – `[O17]`)
+## 3. Optional Owned Packs (`packs/`) & On-Demand References
+
+Optional YStack-owned packs keep `core/` strictly at 3 elemental skills (`663 B`) while adding thin routers (`fm < 250 B`, enforced by `optionalSkillFmMaxBytes: 249`) whose detailed recipes live in `references/*.md` (0 always-on bytes; materialized on `ystack sync` and read strictly on demand).
+
+### [P1] `packs/visual/visualize` — Visual & Image Delivery Router (`210 B` fm)
+- **Role:** 6-row delivery router selecting native image carousel, inline Mermaid / Pele PNG, `image-generator` (with mandatory `read_file` eyes-on QA), interactive `::orca-visual` / `visual-explainer` (never faking real product UI), cloud collaborative docs, or video links.
+- **On-Demand References (0 always-on bytes):** `references/image-generation.md` and `references/html-visuals-and-charts.md`.
+- > **Review Notes:** _(Add edits or feedback here)_
+
+---
+
+## 4. Optional Upstream Shortcuts & Domain Overlays (`[O1]` – `[O17]`)
 
 All 17 overlays are declarative (`overlays/**/*.overlay.json`, `fm <= 300 B`, `disableNetworkAutoDownload: true`, zero forks). `ketchup-video` is explicitly dropped in `ystack.json`.
 
@@ -90,12 +101,12 @@ All 17 overlays are declarative (`overlays/**/*.overlay.json`, `fm <= 300 B`, `d
 
 ---
 
-## 4. Deterministic CLI, Guards, Pruning & Repo Layout
+## 5. Deterministic CLI, Guards, Pruning & Repo Layout
 
 - **CLI (`bin/ystack.mjs`)**: `init`, `status`, `sync`, `hooks`, `doctor`, `vet`, `check`, `eval`, `prune`, `help`.
 - **Fail-Closed PreToolUse Guard (`adapters/ystack-guard.mjs`)**: Intercepts `run_command|read_file|view_file` (Antigravity) and `Bash|Read` (Claude/Codex); blocks destructive `rm`, force-push to `main`/`master`, pipe-to-shell, credential reads, and malformed/empty/unrecognized hook payloads.
-- **Self-Cleaning Pruning Engine (`adapters/prune-hygiene.mjs`)**: Detects orphan overlays/templates, `INSIGHTS.md` cap & retired/promoted cards, `.ystack/verify-*` `covers`/`synced_commit` drift, stale `.ystack/` scratch artifacts, and overdue renewal cycles.
-- **Measured Profile Budgets (`ystack doctor --strict`)**: `elemental` **663 / 2,000 B** (3 skills), `cli` **2,510 / 6,000 B** (15), `web` **2,839 / 8,000 B** (17), `mobile` **2,820 / 8,000 B** (17), `full` **3,342 / 12,000 B** (20).
+- **Self-Cleaning Pruning Engine (`adapters/prune-hygiene.mjs`)**: Detects orphan overlays/pack-skills/templates, `INSIGHTS.md` cap & retired/promoted cards, `.ystack/verify-*` `covers`/`synced_commit` drift, stale `.ystack/` scratch artifacts, and overdue renewal cycles.
+- **Measured Profile Budgets (`ystack doctor --strict`)**: `elemental` **663 / 2,000 B** (3 skills), `visual` **873 / 2,500 B** (4), `cli` **2,510 / 6,000 B** (15), `web` **3,049 / 8,000 B** (18), `mobile` **3,030 / 8,000 B** (18), `full` **3,552 / 12,000 B** (21).
 
 ```text
 easygl1der/ystack/
@@ -107,9 +118,9 @@ easygl1der/ystack/
 ├── INSIGHTS.md                  # Self-dogfooded atomic compounding insight cards
 ├── LICENSE                      # MIT
 ├── THIRD_PARTY_NOTICES.md       # Upstream MIT / Apache-2.0 attributions
-├── package.json                 # v1.1.0, Node >= 22 ESM, zero runtime dependencies
+├── package.json                 # v1.2.0, Node >= 22 ESM, zero runtime dependencies
 ├── .ystack.json                 # Self-dogfooded project config & hygiene thresholds
-├── ystack.json                  # Packs (core-elemental/shortcuts/web/mobile/formal), 5 profiles, budgets
+├── ystack.json                  # Packs (core-elemental/shortcuts/visual/web/mobile/formal), 6 profiles, budgets (optional pack fm <= 249 B)
 ├── ystack.lock.json             # Upstream lockfile & audit policy
 ├── .github/workflows/
 │   └── ystack-gardener.yml      # Weekly zero-token deterministic CI gardener
@@ -119,6 +130,10 @@ easygl1der/ystack/
 │   ├── design-principles/SKILL.md
 │   ├── project-goals/SKILL.md
 │   └── empirical-research/SKILL.md
+├── packs/                       # Optional YStack-owned packs (each fm < 250 B + on-demand references/)
+│   └── visual/visualize/
+│       ├── SKILL.md
+│       └── references/          # image-generation.md, html-visuals-and-charts.md (0 always-on bytes)
 ├── overlays/                    # 17 declarative overlays (pstack / web / mobile / formal)
 ├── adapters/                    # check-budget, markdown-hygiene, project-symlinks, hooks-emit, ystack-guard, vet-upstream, prune-hygiene
 ├── evals/                       # setup-fixtures.mjs, score-probes.mjs, BENCHMARK-RESULTS.md

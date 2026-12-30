@@ -113,6 +113,34 @@ export function assertNotForbiddenTarget(targetPath) {
   }
 }
 
+const VALID_REF_FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]*\.md$/;
+
+function collectSkillReferences(skillDir) {
+  const refDir = path.join(skillDir, 'references');
+  if (!fs.existsSync(refDir)) return [];
+  const dirStat = fs.lstatSync(refDir);
+  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+    throw new Error(`Invalid references directory (symlink or non-directory): ${refDir}`);
+  }
+  const refs = [];
+  for (const ent of fs.readdirSync(refDir, { withFileTypes: true })) {
+    const full = path.join(refDir, ent.name);
+    const st = fs.lstatSync(full);
+    if (st.isSymbolicLink()) {
+      throw new Error(`Symlink not allowed inside skill references/: ${full}`);
+    }
+    if (!st.isFile()) continue;
+    if (!VALID_REF_FILENAME_RE.test(ent.name)) {
+      throw new Error(`Invalid reference filename "${ent.name}" in ${refDir}`);
+    }
+    refs.push({
+      name: ent.name,
+      content: fs.readFileSync(full, 'utf8')
+    });
+  }
+  return refs.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function resolveSkillsForProfile(repoRoot, profile = 'cli', options = {}) {
   const config = JSON.parse(fs.readFileSync(path.join(repoRoot, 'ystack.json'), 'utf8'));
   const packs = config.profiles?.[profile];
@@ -148,7 +176,11 @@ export function resolveSkillsForProfile(repoRoot, profile = 'cli', options = {})
     for (const skillName of config.packs?.[pack] || []) {
       validateSkillName(skillName);
       if (dropped.has(skillName)) continue;
-      const coreFile = path.join(repoRoot, 'core', skillName, 'SKILL.md');
+      const coreDir = path.join(repoRoot, 'core', skillName);
+      const coreFile = path.join(coreDir, 'SKILL.md');
+      const packDir = path.join(repoRoot, 'packs', pack, skillName);
+      const packFile = path.join(packDir, 'SKILL.md');
+
       if (fs.existsSync(coreFile)) {
         const content = fs.readFileSync(coreFile, 'utf8');
         rendered.push({
@@ -156,6 +188,17 @@ export function resolveSkillsForProfile(repoRoot, profile = 'cli', options = {})
           source: 'core',
           upstreamUnfetched: false,
           content,
+          references: collectSkillReferences(coreDir),
+          renderedHash: sha256(content)
+        });
+      } else if (fs.existsSync(packFile)) {
+        const content = fs.readFileSync(packFile, 'utf8');
+        rendered.push({
+          skill: skillName,
+          source: `pack:${pack}`,
+          upstreamUnfetched: false,
+          content,
+          references: collectSkillReferences(packDir),
           renderedHash: sha256(content)
         });
       } else if (overlayIndex.has(skillName)) {
@@ -167,10 +210,11 @@ export function resolveSkillsForProfile(repoRoot, profile = 'cli', options = {})
           source: 'overlay',
           upstreamUnfetched: out.upstreamUnfetched,
           content: out.content,
+          references: [],
           renderedHash: out.renderedHash
         });
       } else {
-        throw new Error(`Skill "${skillName}" in pack "${pack}" not found in core/ or overlays/`);
+        throw new Error(`Skill "${skillName}" in pack "${pack}" not found in core/, packs/${pack}/, or overlays/`);
       }
     }
   }
@@ -238,6 +282,31 @@ export function syncSkills(repoRoot, options = {}) {
     if (!dryRun) {
       fs.mkdirSync(skillDir, { recursive: true });
       fs.writeFileSync(skillFile, s.content, 'utf8');
+    }
+
+    // Materialize on-demand references/*.md and prune stale removed reference files
+    const refDir = path.join(skillDir, 'references');
+    const desiredRefs = new Map((s.references || []).map((r) => [r.name, r.content]));
+    if (desiredRefs.size > 0) {
+      if (!dryRun) fs.mkdirSync(refDir, { recursive: true });
+      for (const [refName, refContent] of desiredRefs.entries()) {
+        const destRef = path.join(refDir, refName);
+        actions.push({ type: 'materialize-ref', skill: s.skill, dest: destRef });
+        if (!dryRun) {
+          fs.writeFileSync(destRef, refContent, 'utf8');
+        }
+      }
+    }
+    if (fs.existsSync(refDir) && fs.lstatSync(refDir).isDirectory()) {
+      for (const existingRef of fs.readdirSync(refDir)) {
+        if (!existingRef.endsWith('.md') || desiredRefs.has(existingRef)) continue;
+        const staleRef = path.join(refDir, existingRef);
+        const st = fs.lstatSync(staleRef);
+        if (st.isFile() || st.isSymbolicLink()) {
+          actions.push({ type: 'prune-ref', skill: s.skill, dest: staleRef });
+          if (!dryRun) fs.unlinkSync(staleRef);
+        }
+      }
     }
   }
 

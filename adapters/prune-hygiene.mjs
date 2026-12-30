@@ -43,7 +43,7 @@ function walkDirNoFollow(dir, ignoreDirs = new Set(['.git', 'node_modules'])) {
 
 function buildReferenceCorpus(root) {
   const chunks = [];
-  const dirs = ['bin', 'adapters', 'tools', 'core', 'evals', 'tests', 'docs'];
+  const dirs = ['bin', 'adapters', 'tools', 'core', 'packs', 'evals', 'tests', 'docs'];
   for (const d of dirs) {
     const full = path.join(root, d);
     for (const ent of walkDirNoFollow(full)) {
@@ -104,6 +104,32 @@ function detectOrphans(root, findings) {
           autoCleanable: false,
           message: `Invalid overlay JSON: ${err.message}`
         });
+      }
+    }
+  }
+
+  // Detect orphan owned optional pack skills under packs/<pack>/<skill>/SKILL.md
+  const packsDir = path.join(root, 'packs');
+  if (fs.existsSync(ystackCfgPath) && fs.existsSync(packsDir) && fs.lstatSync(packsDir).isDirectory()) {
+    const cfg = JSON.parse(fs.readFileSync(ystackCfgPath, 'utf8'));
+    for (const packEnt of fs.readdirSync(packsDir, { withFileTypes: true })) {
+      if (!packEnt.isDirectory()) continue;
+      const packName = packEnt.name;
+      const declared = new Set(cfg.packs?.[packName] || []);
+      const packPath = path.join(packsDir, packName);
+      for (const skillEnt of fs.readdirSync(packPath, { withFileTypes: true })) {
+        if (!skillEnt.isDirectory()) continue;
+        const skillMd = path.join(packPath, skillEnt.name, 'SKILL.md');
+        if (!fs.existsSync(skillMd)) continue;
+        if (!declared.has(skillEnt.name)) {
+          findings.push({
+            category: 'orphan-pack-skills',
+            severity: 'warn',
+            path: path.join('packs', packName, skillEnt.name, 'SKILL.md'),
+            autoCleanable: false,
+            message: `Optional pack skill "${skillEnt.name}" is not listed in ystack.json packs.${packName}`
+          });
+        }
       }
     }
   }

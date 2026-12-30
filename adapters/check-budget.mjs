@@ -82,13 +82,17 @@ export function extractFrontmatter(markdown) {
 
   for (const line of body.split(/\r?\n/)) {
     if (!line.trim()) continue;
-    const kv = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+    const kv = line.match(/^([A-Za-z0-9_-]+):(?:[ \t]+(.*)|[ \t]*)$/);
     if (!kv) {
       yamlErrors.push(`invalid YAML frontmatter line: ${line}`);
       continue;
     }
     const key = kv[1].trim();
-    const rawVal = kv[2].trim();
+    const rawVal = (kv[2] ?? '').trim();
+    if (Object.hasOwn(rawFields, key)) {
+      yamlErrors.push(`duplicate YAML key "${key}"`);
+      continue;
+    }
     rawFields[key] = rawVal;
     const scalarErr = validateYamlScalar(key, rawVal);
     if (scalarErr) {
@@ -165,6 +169,7 @@ export function runDoctor(repoRoot, options = {}) {
 
   const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
   const coreMax = config.budgets?.coreSkillFmMaxBytes ?? 260;
+  const optionalMax = config.budgets?.optionalSkillFmMaxBytes ?? 249;
   const perSkillMax = config.budgets?.perSkillFmMaxBytes ?? 300;
   const dropped = new Set(config.drop || []);
 
@@ -234,6 +239,76 @@ export function runDoctor(repoRoot, options = {}) {
     }
   }
 
+  // Discover and validate owned optional pack skills under packs/<pack>/<skill>/SKILL.md
+  const packSkills = [];
+  const packsRoot = path.join(repoRoot, 'packs');
+  if (fs.existsSync(packsRoot) && fs.statSync(packsRoot).isDirectory()) {
+    const packDirs = fs.readdirSync(packsRoot, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
+      .sort();
+
+    for (const packName of packDirs) {
+      const packPath = path.join(packsRoot, packName);
+      const skillDirs = fs.readdirSync(packPath, { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => d.name)
+        .sort();
+
+      for (const dirName of skillDirs) {
+        const relDir = `packs/${packName}/${dirName}`;
+        if (dropped.has(dirName)) {
+          errors.push(`Dropped skill "${dirName}" must not exist in ${relDir}`);
+        }
+        const skillFile = path.join(packPath, dirName, 'SKILL.md');
+        if (!fs.existsSync(skillFile)) {
+          errors.push(`Missing SKILL.md in ${relDir}`);
+          continue;
+        }
+        const content = fs.readFileSync(skillFile, 'utf8');
+        const fm = extractFrontmatter(content);
+        if (!fm) {
+          errors.push(`${relDir}/SKILL.md: missing YAML frontmatter`);
+          continue;
+        }
+        for (const yerr of fm.yamlErrors) {
+          errors.push(`${relDir}/SKILL.md: invalid YAML frontmatter (${yerr})`);
+        }
+        const skillName = fm.fields.name || dirName;
+        if (skillName !== dirName) {
+          errors.push(`${relDir}/SKILL.md: frontmatter name "${skillName}" != directory "${dirName}"`);
+        }
+        if (fm.fields['disable-model-invocation'] === 'true') {
+          errors.push(`${relDir}/SKILL.md: disable-model-invocation: true is prohibited`);
+        }
+        if (fm.bytes > optionalMax) {
+          errors.push(`${relDir}/SKILL.md: frontmatter ${fm.bytes} B exceeds ${optionalMax} B`);
+        }
+        const skillHtmlHit = findRawHtmlInMarkdown(content);
+        if (skillHtmlHit) {
+          errors.push(`${relDir}/SKILL.md: raw HTML tag "${skillHtmlHit}" is prohibited in pure-Markdown pack skills`);
+        }
+        const refDir = path.join(packPath, dirName, 'references');
+        if (fs.existsSync(refDir) && fs.lstatSync(refDir).isDirectory()) {
+          for (const ent of fs.readdirSync(refDir, { withFileTypes: true })) {
+            if (!ent.isFile() || !ent.name.endsWith('.md')) continue;
+            const refRel = `${relDir}/references/${ent.name}`;
+            const refHtmlHit = findRawHtmlInMarkdown(fs.readFileSync(path.join(refDir, ent.name), 'utf8'));
+            if (refHtmlHit) {
+              errors.push(`${refRel}: raw HTML tag "${refHtmlHit}" is prohibited in pure-Markdown references`);
+            }
+          }
+        }
+        if (seenNames.has(skillName)) {
+          errors.push(`Duplicate skill name "${skillName}" (${seenNames.get(skillName)} and ${relDir})`);
+        } else {
+          seenNames.set(skillName, relDir);
+        }
+        packSkills.push({ name: skillName, pack: packName, fmBytes: fm.bytes, path: `${relDir}/SKILL.md` });
+      }
+    }
+  }
+
   const overlaySkills = [];
   for (const overlayPath of listOverlays(repoRoot)) {
     const rel = path.relative(repoRoot, overlayPath);
@@ -264,9 +339,9 @@ export function runDoctor(repoRoot, options = {}) {
     overlaySkills.push({ name: overlay.skill, fmBytes: fm.bytes, pack: overlay.pack, path: rel });
   }
 
-  const skillBytes = new Map();
-  for (const s of coreSkills) skillBytes.set(s.name, s.fmBytes);
-  for (const s of overlaySkills) skillBytes.set(s.name, s.fmBytes);
+  const coreBytes = new Map(coreSkills.map((s) => [s.name, s.fmBytes]));
+  const packBytes = new Map(packSkills.map((s) => [`${s.pack}/${s.name}`, s.fmBytes]));
+  const overlayBytes = new Map(overlaySkills.map((s) => [s.name, s.fmBytes]));
 
   const profileBudgets = {};
   for (const [profileName, packList] of Object.entries(config.profiles || {})) {
@@ -274,11 +349,18 @@ export function runDoctor(repoRoot, options = {}) {
     let count = 0;
     for (const pack of packList) {
       for (const skillName of config.packs?.[pack] || []) {
-        if (!skillBytes.has(skillName)) {
-          errors.push(`Profile "${profileName}" pack "${pack}" references missing skill "${skillName}"`);
+        let bytes;
+        if (coreBytes.has(skillName)) {
+          bytes = coreBytes.get(skillName);
+        } else if (packBytes.has(`${pack}/${skillName}`)) {
+          bytes = packBytes.get(`${pack}/${skillName}`);
+        } else if (overlayBytes.has(skillName)) {
+          bytes = overlayBytes.get(skillName);
+        } else {
+          errors.push(`Profile "${profileName}" pack "${pack}" references missing skill "${skillName}" (expected core/${skillName}, packs/${pack}/${skillName}, or overlays/)`);
           continue;
         }
-        totalBytes += skillBytes.get(skillName);
+        totalBytes += bytes;
         count += 1;
       }
     }
@@ -323,6 +405,7 @@ export function runDoctor(repoRoot, options = {}) {
     errors,
     warnings,
     coreSkills,
+    packSkills,
     overlaySkills,
     profileBudgets
   };
