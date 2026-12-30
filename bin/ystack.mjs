@@ -41,7 +41,7 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`ystack v0.1.0 — Orca-native multi-harness personal multi-agent OS
+  console.log(`ystack v0.2.0 — Orca-native multi-harness personal multi-agent OS
 
 Usage:
   ystack init   [--profile cli|web|mobile] [--dir <path>]

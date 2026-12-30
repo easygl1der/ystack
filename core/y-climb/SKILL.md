@@ -5,12 +5,12 @@ description: Controlled hill-climbing and experiment harness. Freeze eval set, l
 
 # y-climb — Hill-Climbing & Controlled Experiment Harness
 
-Use when optimizing accuracy, extraction quality, latency, pass rates, or benchmark scores so improvements are real and auditable.
+Optimize for **Total Cost-to-Truth** and **Zero Flip-Flop Credibility**: never claim an improvement without a reproducible before->after run.
 
 ## Protocol
-1. **Freeze Eval Set & Round 0 Baseline**:
-   - Lock a golden/holdout evaluation set, exact metric formula (numerator/denominator), and non-negotiable guardrails (e.g., latency, regressions, zero-leak).
-   - Run **Round 0** unmodified and log the exact baseline into `.ystack/experiments.tsv` (copied from `templates/experiments.tsv`).
+1. **Freeze Eval Set & Round 0 Baseline (Verify Before Speaking)**:
+   - Lock a golden/holdout evaluation set, exact metric formula (`numerator / denominator`), and non-negotiable guardrails (latency, regressions, zero-leak).
+   - Run **Round 0** unmodified and log the exact baseline into `.ystack/experiments.tsv` (from `templates/experiments.tsv`). Never cite a baseline from memory.
 2. **One-Hypothesis Controlled Rounds**:
    - Change **one clear variable** per round.
    - Group failures into concrete **error buckets** and target the largest bucket first.
@@ -18,7 +18,7 @@ Use when optimizing accuracy, extraction quality, latency, pass rates, or benchm
    - Revert immediately if the metric drops or any guardrail fails.
 3. **Auto-Pivot Circuit Breaker**:
    - If **2 consecutive rounds** are flat or regress, STOP tweaking the same approach. Re-examine the top error bucket and pivot architecture, data representation, or decomposition.
-4. **Deliver ONE Complete Final Ledger**:
-   - Never force the owner to spot-check opaque percentages.
-   - Report: exact numerator/denominator (`X / N`), baseline -> round curve -> final delta, guardrail status, commit/change refs kept, and concrete remaining failure examples.
-   - Mark status explicitly as **`Final`** (all rounds complete) or **`WIP`** (timebox hit).
+4. **Deliver ONE Complete Micro-Evidence Ledger**:
+   - Never report "improved to 100%" bare or force the owner to spot-check opaque numbers.
+   - Include: `numerator/denominator`, sample scope, executed command/source, baseline -> round curve -> final delta, guardrail status, kept change refs, and uncovered edge cases / remaining failures.
+   - Mark status explicitly **`Final`** or **`WIP`** (and tag any unchecked slice **`Unverified`** with its next verification step).

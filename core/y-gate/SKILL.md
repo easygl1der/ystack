@@ -1,21 +1,19 @@
 ---
 name: y-gate
-description: Self-recursive evolution engine. Shift recurring bugs from L7 prose down to L1-L6 gates, prove FAIL on historical bug first, delete prose, and update owner-lexicon.md.
+description: Self-recursive evolution and 3-track self-updating loop: L7->L1-L6 gates, local owner-lexicon.md, and clean PR rollout to easygl1der/ystack via ystack sync.
 ---
 
-# y-gate — Self-Recursive Evolution Engine
+# y-gate — Self-Recursive Evolution & 3-Track Self-Updating Loop
 
-Whenever the same mistake happens `>= 2` times, stop adding prompt rules—turn it into a deterministic gate and delete the obsolete prose.
+Whenever the same mistake or manual workflow repeats `>= 2` times, stop adding prompt prose—upgrade the deterministic system.
 
-## 1. Shift-Left Remediation Ladder (L7 -> L1–L6)
-1. **Reproduce First (Red)**: Write a deterministic check (type, lint, AST rule, test, or script) and **prove it FAILS** on the historical bug or seeded bad input.
-2. **Fix & Wire (Green)**: Fix the root cause, wire the check into `pre-push-gate`, `ystack doctor`, or `.ystack/verify-<app>/`, and prove it PASSES.
-3. **Delete Replaced Prose (`no-prose`)**: Remove redundant instructions from skills/prompts once enforced by code so Layer 7 stays razor-thin.
-4. **Script Repeated Manual Steps**: Any 3+ step manual sequence repeated across tasks becomes a single command in `orca.yaml` or `tools/`.
-
-## 2. Owner Typo & ASR Lexicon (Local / Private)
-- Maintain recurring voice/ASR mishearings and personal shorthand in **`.ystack/owner-lexicon.md`** (gitignored, initialized from `templates/owner-lexicon.md`).
-- When the same mishearing occurs twice, append a row (`Raw Input | Intended Term | Scope | Confidence | Added`) locally—never commit personal lexicon rows to public repositories.
-
-## 3. Periodic Skill & Budget Evals
-- Run `ystack doctor --strict` and `ystack vet .` on every change to keep every core skill `fm <= 260 B`, every rendered skill `fm <= 300 B`, and zero secret/PII leakage.
+## 3-Track Self-Update Cycle
+1. **Track 1 — Recurring Bug (`>= 2`) -> Poteto L1–L6 Gate**:
+   - **Reproduce First (Red)**: Write a deterministic check (type, lint, AST rule, test, or guard) and **prove it FAILS** on the historical bug or seeded bad input.
+   - **Fix & Wire (Green)**: Fix the root cause, wire into `pre-push-gate`, `ystack doctor`, or `.ystack/verify-<app>/`, and prove it PASSES.
+   - **Delete Replaced Prose (`no-prose`)**: Remove redundant instructions from Layer 7 skills once enforced by code.
+   - **Script Repeated Steps**: Any 3+ step manual sequence repeated across tasks becomes a single command in `orca.yaml` or `tools/`.
+2. **Track 2 — Recurring ASR / Typo -> Local Private Lexicon**:
+   - Append recurring mishearings and shorthand to **`.ystack/owner-lexicon.md`** (gitignored, initialized from `templates/owner-lexicon.md`) so every Orca harness adapts cleanly without polluting public repos.
+3. **Track 3 — Validated Workflow Upgrade -> Upstream PR & Fleet Rollout**:
+   - Trial the workflow improvement locally in a real project -> open a clean public PR to `easygl1der/ystack` passing `ystack doctor --strict`, `ystack vet .`, zero-leak scan, and independent blind review -> run `ystack sync` to roll out to all Orca harnesses.
