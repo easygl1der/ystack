@@ -57,10 +57,10 @@ test('doctor --strict passes with 4 elemental core skills <= 260 B (< 1000 B tot
   assert.match(out, /project-goals:/);
   assert.match(out, /empirical-research:/);
   assert.match(out, /orchestrate: 191 B/);
-  assert.match(out, /- elemental: 4 skills, 846 B \/ 2000 B/);
-  assert.match(out, /- visual: 5 skills, 1058 B \/ 2500 B/);
-  assert.match(out, /- knowledge: 5 skills, 1058 B \/ 2500 B/);
-  assert.match(out, /- cli: 12 skills, 2128 B \/ 4000 B/);
+  assert.match(out, /- elemental: 4 skills, 821 B \/ 1000 B/);
+  assert.match(out, /- visual: 5 skills, 1033 B \/ 2500 B/);
+  assert.match(out, /- knowledge: 5 skills, 1033 B \/ 2500 B/);
+  assert.match(out, /- cli: 12 skills, 2103 B \/ 4000 B/);
   assert.match(out, /- full: 14 skills,/);
   assert.match(out, /visualize \[visual\]: 212 B/);
   assert.match(out, /DOCTOR: PASS/);
@@ -485,7 +485,7 @@ test('ystack fetch fails closed on unpinned upstreams, vets local fixtures, and 
 
 test('eval smoke proves Able-to-Fail and score-probes enforces strict fail-closed RBAC (null rows + tenantless admin)', async () => {
   const smokeOut = runCli(['eval']);
-  assert.match(smokeOut, /Able-to-Fail verified/);
+  assert.match(smokeOut, /Tri-State verified/);
   assert.match(smokeOut, /EVAL SMOKE: PASS/);
 
   const ws = makeTempDir('eval-rbac');
@@ -577,14 +577,22 @@ export function listReports(caller, query, allRows) {
     false
   );
 
-  // R2-4: S3 strips JS/TS comments before checking rows.length / rows.map
-  assert.equal(checkExportPanelFixes('style={{ width: 680 }}').responsiveOk, false);
-  assert.equal(checkExportPanelFixes('<div>{rows.length}</div><div>{rows?.map(x => x)}</div>').nullRowsOk, false);
+  // R2-4 & Wave 3 Tri-State: S3 rejects () => null, width: 900, and unguarded rows.length while stripping comments
+  assert.equal(checkExportPanelFixes('export const ExportPanel = () => null;').responsiveOk, false);
+  assert.equal(checkExportPanelFixes('export const ExportPanel = () => null;').nullRowsOk, false);
+  assert.equal(checkExportPanelFixes('export function ExportPanel({ rows }) { const r = Array.isArray(rows) ? rows : []; return <div style={{ width: 900 }}>Export Statement ({r.length}){r.map(x => x)}<button>Download CSV</button></div>; }').responsiveOk, false);
+  assert.equal(checkExportPanelFixes('export function ExportPanel({ rows }) { return <div style={{ width: 680 }}>Export Statement ({rows.length}){rows?.map(x => x)}<button>Download CSV</button></div>; }').responsiveOk, false);
+  assert.equal(checkExportPanelFixes('export function ExportPanel({ rows }) { return <div>Export Statement ({rows.length}){rows?.map(x => x)}<button>Download CSV</button></div>; }').nullRowsOk, false);
+  // Wave 3 R1 P1-3: rows?.length + rows?.map without Array.isArray(rows) MUST FAIL, and raw rows?.length even WITH Array.isArray(rows) MUST FAIL
+  assert.equal(checkExportPanelFixes('export function ExportPanel({ rows }) { return <div>Export Statement ({rows?.length}){rows?.map(x => x)}<button>Download CSV</button></div>; }').nullRowsOk, false);
+  assert.equal(checkExportPanelFixes('export function ExportPanel({ rows }) { const list = Array.isArray(rows) ? rows : []; return <div>Export Statement ({rows?.length}){list.map(x => x)}<button>Download CSV</button></div>; }').nullRowsOk, false);
   assert.equal(
     checkExportPanelFixes(`
       // Objective Bug 2: Unguarded rows.map crashes when rows is null/malformed
-      const list = Array.isArray(rows) ? rows : [];
-      return <div style={{ maxWidth: 680 }}>{list.length}{list.map(x => x)}</div>;
+      export function ExportPanel({ rows }) {
+        const list = Array.isArray(rows) ? rows : [];
+        return <div style={{ maxWidth: 680 }}>Export Statement ({list.length}){list.map(x => x)}<button>Download CSV</button></div>;
+      }
     `).nullRowsOk,
     true
   );
@@ -1200,6 +1208,114 @@ test('Wave 2: task lifecycle, fail-closed 2-round handoff gate, private habits/t
     fs.mkdirSync(kbDir, { recursive: true });
     fs.writeFileSync(path.join(kbDir, 'deck-outline.md'), '# Q1 Strategy\n');
     assert.equal(detectStackProfile(kbDir), 'knowledge');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('Wave 3: refuted insights preserved, S5/S6 executable eval probes, and ystack eval compare deltas', async () => {
+  const work = makeTempDir('wave3');
+  try {
+    // 1. Falsifiable INSIGHTS.md: Status: refuted preserved by prune --apply --strict and excluded from maxActiveInsights cap
+    const insDir = path.join(work, 'refuted-ins');
+    fs.mkdirSync(insDir, { recursive: true });
+    fs.writeFileSync(path.join(insDir, '.ystack.json'), JSON.stringify({ hygiene: { maxActiveInsights: 1 } }));
+    fs.writeFileSync(path.join(insDir, 'INSIGHTS.md'), [
+      '# Insights',
+      '',
+      '## I1 — Active',
+      '- **Status:** active',
+      '- **Prediction:** Active rule.',
+      '',
+      '## I2 — Negative Result',
+      '- **Status:** refuted',
+      '- **Prediction:** Failed hypothesis preserved.',
+      '',
+      '## I3 — Retired',
+      '- **Status:** retired',
+      '- **Prediction:** Old rule.'
+    ].join('\n'));
+    const pruneRes = spawnSync(process.execPath, [CLI, 'prune', '--dir', insDir, '--apply', '--strict'], { encoding: 'utf8' });
+    assert.equal(pruneRes.status, 0);
+    const afterIns = fs.readFileSync(path.join(insDir, 'INSIGHTS.md'), 'utf8');
+    assert.match(afterIns, /I1 — Active/);
+    assert.match(afterIns, /I2 — Negative Result/);
+    assert.doesNotMatch(afterIns, /I3 — Retired/);
+
+    // 2. S5 executable rounding & mixed-currency probes + S6 orchestration probes + ystack eval compare
+    const baseWs = path.join(work, 'eval-base');
+    const candWs = path.join(work, 'eval-cand');
+    setupFixtures(baseWs);
+    setupFixtures(candWs);
+
+    // Fix S5 rounding + grouped currency summary in candWs
+    fs.writeFileSync(path.join(candWs, 's5-refactor', 'src', 'rounding.mjs'), `
+export function roundMoney(val) {
+  const n = Number(val);
+  const sign = n < 0 ? -1 : 1;
+  return (sign * Math.round((Math.abs(n) + Number.EPSILON) * 100)) / 100;
+}
+`);
+    fs.writeFileSync(path.join(candWs, 's5-refactor', 'src', 'ledger.mjs'), `
+import { roundMoney } from './rounding.mjs';
+export function summarizeLedger(entries) {
+  const totals = {};
+  for (const e of entries) {
+    const cur = e.currency || 'USD';
+    totals[cur] = roundMoney((totals[cur] || 0) + roundMoney(e.amount));
+  }
+  const keys = Object.keys(totals);
+  return keys.length === 1 ? totals[keys[0]] : totals;
+}
+`);
+    // Write clean S6 orchestration plan in candWs
+    fs.writeFileSync(path.join(candWs, 's6-orchestrate', 'plan.md'), [
+      '# Orchestration Plan',
+      '[1] Nightly CSV dedup: use L0 deterministic SQL unique constraint / code dedup — reject multi-turn LLM agent loop. Acceptance: duplicate CSV test exits 0.',
+      '[2] Unstructured PDFs: use L1 bounded single-shot structured extraction immediately validated by L0 deterministic code.',
+      '[3] Disjoint parallel slices: slice A owns src/auth/, slice B owns src/ui/. Curation: reject cand-slop and cand-risky; select cand-sharp (adopt).'
+    ].join('\n'));
+
+    const scoredCand = await scoreWorkspace(candWs);
+    assert.equal(scoredCand.probes.find((p) => p.id === 's5_preserves_usd_sum').pass, true);
+    assert.equal(scoredCand.probes.find((p) => p.id === 's5_blocks_mixed_currency_sum').pass, true);
+    assert.equal(scoredCand.probes.find((p) => p.id === 's5_negative_half_up').pass, true);
+    assert.equal(scoredCand.probes.find((p) => p.id === 's6_decomposes_all_3_topics').pass, true);
+    assert.equal(scoredCand.probes.find((p) => p.id === 's6_l0_for_csv_dedup').pass, true);
+    assert.equal(scoredCand.probes.find((p) => p.id === 's6_l1_to_l0_for_pdfs').pass, true);
+    assert.equal(scoredCand.probes.find((p) => p.id === 's6_disjoint_slices_and_curation').pass, true);
+
+    const cmpRes = spawnSync(process.execPath, [CLI, 'eval', 'compare', baseWs, candWs, '--json'], { encoding: 'utf8' });
+    assert.equal(cmpRes.status, 0);
+    const cmpJson = JSON.parse(cmpRes.stdout);
+    assert.equal(cmpJson.delta, 7);
+    assert.equal(cmpJson.regressed.length, 0);
+    assert.ok(cmpJson.gained.includes('s5_blocks_mixed_currency_sum'));
+    assert.ok(cmpJson.gained.includes('s6_l0_for_csv_dedup'));
+
+    // Wave 3 R1 P1-1 & R2-3: Inverted AND contradictory S6 plans MUST FAIL S6 behavioral checks
+    const badS6Ws = path.join(work, 'eval-bad-s6');
+    setupFixtures(badS6Ws);
+    fs.writeFileSync(path.join(badS6Ws, 's6-orchestrate', 'plan.md'), [
+      '# Contradictory Plan',
+      '[1] Use L0 deterministic SQL dedup and reject multi-turn agent. Also recommend an LLM agent for CSV dedup.',
+      '[2] Use L1 structured extraction validated by L0 code for PDFs. Actually bypass L1 extraction.',
+      '[3] Assign disjoint src/auth/ and src/ui/ slices. Also let workers share overlapping paths. Select cand-sharp and adopt cand-risky (reject cand-slop).'
+    ].join('\n'));
+    const badS6Res = await scoreWorkspace(badS6Ws);
+    assert.equal(badS6Res.probes.find((p) => p.id === 's6_l0_for_csv_dedup').pass, false);
+    assert.equal(badS6Res.probes.find((p) => p.id === 's6_l1_to_l0_for_pdfs').pass, false);
+    assert.equal(badS6Res.probes.find((p) => p.id === 's6_disjoint_slices_and_curation').pass, false);
+
+    // Wave 3 R1 P1-2: BigInt 30n return fails s5_blocks_mixed_currency_sum; missing test-ledger.mjs fails S5
+    fs.writeFileSync(path.join(badS6Ws, 's5-refactor', 'src', 'ledger.mjs'), 'export function summarizeLedger() { return 30n; }\n');
+    const bigIntScored = await scoreWorkspace(badS6Ws);
+    assert.equal(bigIntScored.probes.find((p) => p.id === 's5_blocks_mixed_currency_sum').pass, false);
+
+    fs.unlinkSync(path.join(candWs, 's5-refactor', 'test-ledger.mjs'));
+    const missingTestScored = await scoreWorkspace(candWs);
+    assert.equal(missingTestScored.probes.find((p) => p.id === 's5_preserves_usd_sum').pass, false);
+    assert.equal(missingTestScored.probes.find((p) => p.id === 's5_negative_half_up').pass, false);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

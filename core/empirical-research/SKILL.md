@@ -1,6 +1,6 @@
 ---
 name: empirical-research
-description: "Evidence & compounding microscope: verify before speaking, explain numbers with numerator/denominator, research OSS before building, and capture 3-line compounding insights."
+description: "Evidence & compounding microscope: verify before speaking, explain numbers with numerator/denominator, research OSS before building, and log falsifiable insights."
 ---
 
 # Empirical Research (Evidence & Compounding Microscope)
@@ -20,6 +20,7 @@ description: "Evidence & compounding microscope: verify before speaking, explain
 - **External dependency / new tool / major pattern**: Scan mature OSS/frontier tools, vet license & supply-chain safety (`ystack vet`), trial top 1–2 in isolation, and record one verdict (`adopt | adapt | reject | ask`) in `docs/research/<slug>.md` (verify schema with `ystack check`).
 - **Recurring bug (`>= 2` repeats)**: Stop adding prose—promote the invariant into a deterministic L1–L6 gate with Able-to-Fail proof.
 
-## 4. Compounding Insights (`INSIGHTS.md`)
-- Close every substantive delivery or milestone with **1–2 crisp Compounding Insights** (atomic 3-line cards: `Insight`, `Evidence`, `Promotion Target`, status `active | promoted | retired`, max `30` active cards).
-- Promote recurring insights into deterministic L1–L6 gates and prune retired/promoted prose via `ystack prune --apply`.
+## 4. Falsifiable Insights (`INSIGHTS.md`)
+- Log **0 insights** when a turn produces no genuine new causal lesson—never manufacture filler platitudes.
+- Retained insights MUST state: `Prediction`, `Causal Why`, `Failure Boundary / Counterexample`, `Evidence/Repro`, and `Status: active | promoted | retired | refuted`.
+- Preserve `refuted` negative results so future agents do not rediscover failed ideas; prune `promoted` and `retired` cards via `ystack prune --apply`.

@@ -1,18 +1,19 @@
 ---
 name: design-principles
-description: "Decision & communication compass: conclusion first, objective bugs before taste, show options before asking, zero-rework stakeholder handoffs, fail-closed RBAC, pure Markdown."
+description: "Decision & communication compass: conclusion first, zero repetition, Final vs WIP tags, blind A/B/C forks, zero-rework handoffs, fail-closed RBAC, pure Markdown."
 ---
 
 # Design Principles (Decision & Communication Compass)
 
 ## 1. Communication & Cognitive Load
 - **Conclusion First, Phenomenon Second**: Lead with the concrete verdict, fix, or decision; put logs and step-by-step details below.
+- **Zero Repetition & Explicit Status**: State each conclusion, warning, and verification result **once**—never repeat summaries across sections. Always tag deliverables explicitly as **`Final`** vs **`WIP`**.
 - **Zero Internal Module-Name Dumping**: Speak in plain user terms—never leak internal skill, pack, or framework jargon into user-facing replies.
 - **Pure Markdown Only**: Never emit raw HTML tags (`<details>`, `<summary>`, `<a ...>`, `<br>`, `<!--`) in human review documents or reports.
 
 ## 2. UI, Taste & Options
 - **Objective Defects Before Subjective Taste**: Fix broken layout, overflow, null crashes, contrast, and dead controls immediately without asking.
-- **Show Before You Ask**: For genuine design forks or unresolved taste after 2 polish rounds, present `0: Baseline` + 2–3 genuinely distinct options with one concrete recommendation.
+- **Show Before You Ask (Blind A/B/C Forks)**: For major design/architecture forks or unresolved taste after 2 polish rounds, present `0: Baseline` + **3 independent blind A/B/C options**, synthesize where they disagree, and give one concrete recommendation.
 - **Real App Over Mockups (Zero-Iframe)**: Verify and pick directly on the top-level live app (never fake HTML mockups or `<iframe>` embeds that crush viewports and block element picking).
 
 ## 3. Zero-Rework Stakeholder Handoff

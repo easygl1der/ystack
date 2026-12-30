@@ -4,7 +4,7 @@
 
 **Elemental, multi-harness personal multi-agent operating system** (MIT, zero runtime dependencies, Node >= 22 ESM + stdlib Python).
 
-Backed by a 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md)), YStack ships **4 Elemental Core Skills** (`design-principles`, `project-goals`, `empirical-research`, `orchestrate` — **846 B total frontmatter**), 9 self-contained optional pack skills (`packs/shortcuts/` + `packs/visual/visualize`), and strictly verified commit-pinned upstream overlays fetched via `ystack fetch` (**0 hollow stubs**).
+Backed by a 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md)), YStack ships **4 Elemental Core Skills** (`design-principles`, `project-goals`, `empirical-research`, `orchestrate` — **821 B total frontmatter**), 9 self-contained optional pack skills (`packs/shortcuts/` + `packs/visual/visualize`), and strictly verified commit-pinned upstream overlays fetched via `ystack fetch` (**0 hollow stubs**).
 
 ## 30-Second Quickstart
 
@@ -31,13 +31,13 @@ node bin/ystack.mjs hooks --dry-run
 
 | Profile | Packs Included | Skills | Rendered Frontmatter | Budget Ceiling | Unfetched Overlays |
 |---|---|---|---|---|---|
-| **`elemental`** (flagship) | `core-elemental` | 4 | **846 B** | 2,000 B | 0 |
-| **`visual`** (thin router) | `core-elemental`, `visual` | 5 | **1,058 B** | 2,500 B | 0 |
-| **`knowledge`** (docs/decks) | `core-elemental`, `visual` | 5 | **1,058 B** | 2,500 B | 0 |
-| **`cli`** | `core-elemental`, `shortcuts` | 12 | **2,128 B** | 4,000 B | 0 |
-| **`mobile`** | `core-elemental`, `shortcuts`, `visual` | 13 | **2,340 B** | 5,000 B | 0 |
-| **`web`** | `core-elemental`, `shortcuts`, `visual`, `web` | 14 | **2,504 B** | 5,000 B | 1 (`break-ui`, pinned) |
-| **`full`** | `core-elemental`, `shortcuts`, `visual`, `web` | 14 | **2,504 B** | 6,000 B | 1 (`break-ui`, pinned) |
+| **`elemental`** (flagship) | `core-elemental` | 4 | **821 B** | 1,000 B | 0 |
+| **`visual`** (thin router) | `core-elemental`, `visual` | 5 | **1,033 B** | 2,500 B | 0 |
+| **`knowledge`** (docs/decks) | `core-elemental`, `visual` | 5 | **1,033 B** | 2,500 B | 0 |
+| **`cli`** | `core-elemental`, `shortcuts` | 12 | **2,103 B** | 4,000 B | 0 |
+| **`mobile`** | `core-elemental`, `shortcuts`, `visual` | 13 | **2,315 B** | 5,000 B | 0 |
+| **`web`** | `core-elemental`, `shortcuts`, `visual`, `web` | 14 | **2,479 B** | 5,000 B | 1 (`break-ui`, pinned) |
+| **`full`** | `core-elemental`, `shortcuts`, `visual`, `web` | 14 | **2,479 B** | 6,000 B | 1 (`break-ui`, pinned) |
 
 ## Architecture Overview
 
@@ -46,9 +46,11 @@ flowchart LR
   User["User Intent / Git Diff"] --> DP["design-principles (Decision & Comms Compass)"]
   User --> PG["project-goals (Tests First & Poteto L1-L7)"]
   User --> ER["empirical-research (Verify, Numbers & Insights)"]
-  DP --> CLI["bin/ystack.mjs (init / status / fetch / sync / hooks / doctor / vet / check / eval / prune)"]
+  User --> OR["orchestrate (L0->L1->L2 & 6-Stage Loop)"]
+  DP --> CLI["bin/ystack.mjs (init / status / task / handoff / curate / fetch / sync / hooks / doctor / vet / check / eval / prune)"]
   PG --> CLI
   ER --> CLI
+  OR --> CLI
   CLI --> Harnesses["Antigravity / Claude Code / Codex / Cursor"]
 ```
 
@@ -62,14 +64,14 @@ flowchart LR
 | `ystack handoff <slug> [--dir <path>] [--json]` | Emit `< 3 KB` sanitized review handoff packet and fail-closed above `review.maxReworkRounds` (default `2`) |
 | `ystack note --kind habit\|preference\|anti-pattern\|friction\|lexicon --text '<text>'` | Record private cross-project habit/lexicon note in `$YSTACK_HOME/notes.jsonl` (outside git) |
 | `ystack log-event --skill <name> --outcome used\|overridden\|friction` | Record zero-PII skill utility telemetry in `$YSTACK_HOME/events.jsonl` (audited by `ystack prune`) |
-| `ystack curate <file-or-dir> [--json]` | 4-axis deterministic curation filter (`adopt` / `extract-pattern` / `reject`) |
+| `ystack curate [--compare] <candA> [<candB>] [--json]` | 4-axis deterministic curation filter (`adopt` / `extract-pattern` / `reject`) and side-by-side A/B candidate pre-filter |
 | `ystack fetch [--dry-run] [--skill <name>] [--local-fixture <dir>]` | Fail-closed fetch + 6-gate supply-chain vet for verified 40-hex commit-pinned upstreams in `ystack.lock.json` |
 | `ystack sync [--profile elemental\|visual\|knowledge\|cli\|web\|mobile\|full] [--dry-run] [--targets ...] [--dest <dir>]` | Apply overlays, materialize owned `references/*.md` (pruning stale refs), prune stale managed symlinks, project per-skill symlinks (never touches `~/.agents/skills/`) |
 | `ystack hooks [--dry-run] [--dest <dir>]` | Emit & non-destructively merge Antigravity `~/.gemini/config/hooks.json` and Claude/Codex `hooks.json` wired to fail-closed `ystack-guard.mjs` |
 | `ystack doctor [--dir <path>] [--strict]` | Verify 4 core skills `fm <= 260 B`, 9 optional pack skills `fm <= 249 B`, 1 verified overlay `fm <= 300 B`, strict YAML, all 7 profile budgets, dead legacy ref bans, pure-Markdown zero raw HTML, zero secrets |
 | `ystack vet <dir>` | Run 6-gate supply-chain check (license allowlist, block pipe-to-shell, multiline silent downloads, credential reads, prompt injection) |
 | `ystack check [--dir <path>]` | Run bundled stdlib `tools/elemental.py` structural check on `PRINCIPLES.md`, `GOALS.md`, and `docs/research/` |
-| `ystack eval [smoke \| setup <dir> \| score <dir> [--json]]` | Run Able-to-Fail smoke test, scaffold S1–S4 synthetic fixtures, or score 20 deterministic objective probes |
+| `ystack eval [smoke \| setup <dir> \| score <dir> \| compare <base> <cand> [--json]]` | Run Tri-State Able-to-Fail smoke test, scaffold S1–S6 synthetic fixtures, score 26 deterministic probes, or compare baseline vs candidate deltas |
 | `ystack prune [--dir <path>] [--apply] [--strict] [--json]` | Audit repo hygiene (report-only for orphan overlays/pack-skills/templates, verify drift, renewal overdue); `--apply` safely mutates ONLY retired/promoted `INSIGHTS.md` cards plus broken symlinks & 0-byte `.tmp`/`.bak` files inside `.ystack/` |
 
 ## License & Attribution

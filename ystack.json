@@ -8,7 +8,7 @@
     "optionalSkillFmMaxBytes": 249,
     "perSkillFmMaxBytes": 300,
     "profileMaxRenderedBytes": {
-      "elemental": 2000,
+      "elemental": 1000,
       "visual": 2500,
       "knowledge": 2500,
       "cli": 4000,
