@@ -17,8 +17,8 @@ export const CANONICAL_HOOKS_IR = [
   {
     id: 'ystack-safety',
     event: 'PreToolUse',
-    antigravityMatcher: 'run_command',
-    claudeMatcher: 'Bash',
+    antigravityMatcher: 'run_command|read_file|view_file',
+    claudeMatcher: 'Bash|Read',
     description: 'Block destructive rm, force-push to main, pipe-to-shell, and credential path reads via ystack-guard.mjs.'
   }
 ];
@@ -29,7 +29,7 @@ export function renderAntigravityHooks(guardPath = GUARD_SCRIPT_PATH) {
     'ystack-safety': {
       PreToolUse: [
         {
-          matcher: 'run_command',
+          matcher: 'run_command|read_file|view_file',
           hooks: [
             {
               type: 'command',
@@ -48,7 +48,7 @@ export function renderClaudeCodexHooks(guardPath = GUARD_SCRIPT_PATH) {
     hooks: {
       PreToolUse: [
         {
-          matcher: 'Bash',
+          matcher: 'Bash|Read',
           hooks: [
             {
               type: 'command',

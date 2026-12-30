@@ -1,5 +1,7 @@
 # YStack
 
+> **Living Design & Skill Master:** [BLUEPRINT.md](BLUEPRINT.md) (`[S1]`–`[S13]` core skills & `[O1]`–`[O17]` overlays) | **Architecture Spec:** [ARCHITECTURE.md](ARCHITECTURE.md)
+
 **Orca-native, multi-harness personal multi-agent operating system** (MIT, zero runtime dependencies, Node >= 22 ESM + stdlib Python).
 
 YStack unifies **Product Discovery & Taste**, **Anti-Reinvention Research**, **3-Lane Multi-Agent Execution & Cross-Model Verification**, and **Self-Recursive Gate Evolution** into one lightweight skill stack usable across **Antigravity (Gemini)**, **Claude Code**, **Codex**, and **Cursor** — inside Orca or standalone in any local Git repo.

@@ -1,6 +1,6 @@
 {
   "name": "ystack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Orca-native, multi-harness personal multi-agent operating system (MIT, zero runtime dependencies).",
   "type": "module",
   "license": "MIT",
@@ -32,6 +32,7 @@
     "ystack.lock.json",
     "README.md",
     "ARCHITECTURE.md",
+    "BLUEPRINT.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md"
   ]

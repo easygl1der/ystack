@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const PROTECTED_ROOTS = new Set([
   '/',
@@ -25,7 +26,7 @@ const PROTECTED_ROOTS = new Set([
 
 const FORCE_PUSH_RE = /\bgit\s+push\b[^\n]*(?:--force(?!-with-lease)|\s-f)\b[^\n]*\b(?:main|master)\b/i;
 const PIPE_SHELL_RE = new RegExp(`(?:(?:cu` + `rl|wg` + `et)\\s+\\S[^\\n|]*\\|\\s*(?:ba|z)?sh\\b|(?:(?:ba|z)?sh\\s+<\\(|ev` + `al\\s+"?\\$\\()\\s*(?:cu` + `rl|wg` + `et)\\b)`, 'i');
-const CRED_PATH_RE = new RegExp(`(?:(?:~|\\$HOME|\\$\\{HOME\\}|\\/[A-Za-z0-9._-]+\\/[A-Za-z0-9._-]+)\\/(?:\\.s` + `sh\\/|\\.aw` + `s\\/credentials|\\.co` + `dex\\/auth\\.json|\\.cl` + `aude\\/credentials|\\.gem` + `ini\\/oauth_creds|\\.con` + `fig\\/(?:gh\\/hosts\\.yml|gcloud\\/credentials))|oauth_cr` + `eds\\.json)`, 'i');
+const CRED_PATH_RE = new RegExp(`(?:(?:~|\\$HOME|\\$\\{HOME\\}|\\/root|\\/[A-Za-z0-9._-]+\\/[A-Za-z0-9._-]+)\\/(?:\\.s` + `sh\\/|\\.aw` + `s\\/credentials|\\.co` + `dex\\/auth\\.json|\\.cl` + `aude\\/credentials|\\.gem` + `ini\\/oauth_creds|\\.con` + `fig\\/(?:gh\\/hosts\\.yml|gcloud\\/credentials))|oauth_cr` + `eds\\.json)`, 'i');
 
 function stripQuotes(tok) {
   if ((tok.startsWith('"') && tok.endsWith('"')) || (tok.startsWith("'") && tok.endsWith("'"))) {
@@ -99,12 +100,13 @@ export function extractInputs(payload) {
   if (!payload || typeof payload !== 'object') {
     return { command: '', filePath: '' };
   }
-  const ti = payload.tool_input || payload.input || payload.arguments || {};
+  const ti = payload.toolCall?.args || payload.tool_input || payload.input || payload.arguments || {};
   const command = String(
     ti.CommandLine ?? ti.command ?? payload.CommandLine ?? payload.command ?? ''
   );
   const filePath = String(
-    ti.Path ?? ti.file_path ?? ti.path ?? payload.Path ?? payload.file_path ?? ''
+    ti.Path ?? ti.AbsolutePath ?? ti.TargetFile ?? ti.file_path ?? ti.path ??
+    payload.Path ?? payload.AbsolutePath ?? payload.TargetFile ?? payload.file_path ?? ''
   );
   return { command, filePath };
 }
@@ -168,7 +170,7 @@ function main() {
   process.exit(2);
 }
 
-const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 if (isDirectRun) {
   main();
 }

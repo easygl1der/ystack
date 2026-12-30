@@ -1,21 +1,20 @@
 ---
 name: y-options
-description: Parallel multi-option UI/design engine. Always include 0: Current State baseline plus 2-3 independent variants with frozen Before/After and Live Interactive views.
+description: Parallel multi-option UI engine with Zero-Iframe Evolutionary Selection Tree: 0: Current State baseline, 2-3 independent variants, top-level live picking, and branching.
 ---
 
-# y-options — Parallel Multi-Option Engine
+# y-options — Parallel Multi-Option & Evolutionary Selection Engine
 
 When a UI or architecture direction has real tradeoffs, show concrete divergent options instead of debating in prose.
 
-## Protocol
+## Zero-Iframe Evolutionary Selection Tree
 1. **Always Include Baseline (`0: Current State`)**:
-   - Capture the unmodified current state first so every candidate is judged against real reality.
-2. **Spawn 2–3 Independent Parallel Subagents**:
-   - Give each subagent a genuinely distinct design thesis (e.g., compact density vs progressive disclosure vs workflow-first) in an isolated worktree or branch.
-   - Never let one agent invent 3 look-alike tweaks of the same layout.
-3. **Multi-Viewport Review Hub**:
-   - Capture frozen **Before / After** screenshots (`1 / 2 / 3`) at `1440px`, `1280px`, `768px`, and `390px`.
-   - Provide an in-place **`4: Live Interactive`** view with per-card `liveUrl` (bound to `127.0.0.1` via Orca Browser) and explicit **`Take` / `Skip`** actions.
-4. **Decision & Cleanup**:
-   - Record the chosen option and rejected rationale in `.ystack/active/<slug>/decision.md`.
-   - Discard unchosen temporary branches/worktrees cleanly once merged.
+   - Capture the unmodified current state first so every variant is judged against reality.
+2. **Spawn 2–3 Independent Parallel Subagents (`A / B / C`)**:
+   - Give each subagent a genuinely distinct thesis in an isolated worktree/branch. Never let one agent invent look-alike tweaks.
+3. **Zero-Iframe Hub + Top-Level Live App**:
+   - **NEVER embed live app previews inside an `<iframe>`** on a diff hub (iframes block top-level Design Mode element picking and crush responsive viewports).
+   - Keep frozen **Before / After** diff records (`1440px`, `1280px`, `768px`, `390px`) cleanly on the review hub, and provide a **top-level full-screen jump** (`liveUrl` on `127.0.0.1`) for native Design Mode element picking and Annotate 1–2s hot-sync.
+4. **Evolutionary Branching & Auto-Publish**:
+   - Flow: **`A / B / C` -> Archive losers -> Branch Round 2 (`A1 / A2 / A3`) if needed -> `Take` & Auto-Publish**.
+   - Record the winner and rejected rationale in `.ystack/active/<slug>/decision.md` and clean up archived temp worktrees.

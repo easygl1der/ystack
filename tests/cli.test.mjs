@@ -165,12 +165,13 @@ test('hooks emits valid Antigravity .gemini/config/hooks.json, merges non-destru
     const agy = JSON.parse(fs.readFileSync(agyPath, 'utf8'));
     assert.ok(agy['user-hook'], 'existing Antigravity user hook must be preserved');
     assert.ok(Array.isArray(agy['ystack-safety'].PreToolUse));
-    assert.equal(agy['ystack-safety'].PreToolUse[0].matcher, 'run_command');
+    assert.equal(agy['ystack-safety'].PreToolUse[0].matcher, 'run_command|read_file|view_file');
     assert.match(agy['ystack-safety'].PreToolUse[0].hooks[0].command, /ystack-guard\.mjs.*--mode antigravity/);
 
     const claude = JSON.parse(fs.readFileSync(claudePath, 'utf8'));
     assert.equal(claude.hooks.PreToolUse.length, 2, 'existing Claude hook + ystack-safety');
     assert.equal(claude.hooks.PreToolUse[0].matcher, 'Edit');
+    assert.equal(claude.hooks.PreToolUse[1].matcher, 'Bash|Read');
     assert.match(claude.hooks.PreToolUse[1].hooks[0].command, /ystack-guard\.mjs.*--mode claude/);
   } finally {
     fs.rmSync(dest, { recursive: true, force: true });
@@ -198,9 +199,31 @@ test('hooks emits valid Antigravity .gemini/config/hooks.json, merges non-destru
     assert.match(claudeRes.stderr, /Blocked by ystack-guard/);
   }
 
-  // File-path credential read check
+  // File-path credential read checks (Antigravity read_file + Claude Read)
   const credFileRes = runGuard('antigravity', { tool_input: { Path: ['~/.gem', 'ini/oauth_cr', 'eds.json'].join('') } });
   assert.equal(JSON.parse(credFileRes.stdout).decision, 'deny');
+
+  const sshKeyPath = ['~/.s', 'sh/id_rsa'].join('');
+  const agyReadSsh = runGuard('antigravity', { tool_name: 'read_file', tool_input: { Path: sshKeyPath } });
+  assert.equal(agyReadSsh.status, 0);
+  assert.equal(JSON.parse(agyReadSsh.stdout).decision, 'deny');
+
+  const claudeReadSsh = runGuard('claude', { tool_name: 'Read', tool_input: { file_path: sshKeyPath } });
+  assert.equal(claudeReadSsh.status, 2);
+  assert.match(claudeReadSsh.stderr, /Blocked by ystack-guard/);
+
+  // Real Antigravity camelCase protojson payloads under toolCall.args + /root/.ssh/id_rsa
+  const agyToolCallCases = [
+    { toolCall: { name: 'run_command', args: { CommandLine: 'rm -rf /' } } },
+    { toolCall: { name: 'read_file', args: { Path: sshKeyPath } } },
+    { toolCall: { name: 'view_file', args: { AbsolutePath: sshKeyPath } } },
+    { toolCall: { name: 'view_file', args: { TargetFile: ['/ro', 'ot/.s', 'sh/id_rsa'].join('') } } }
+  ];
+  for (const tc of agyToolCallCases) {
+    const res = runGuard('antigravity', tc);
+    assert.equal(res.status, 0);
+    assert.equal(JSON.parse(res.stdout).decision, 'deny', `must deny Antigravity toolCall: ${JSON.stringify(tc)}`);
+  }
 
   // Safe commands MUST pass cleanly
   for (const safeCmd of ['rm -rf ./dist', 'git status', 'node --test tests/*.test.mjs']) {
