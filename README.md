@@ -1,10 +1,10 @@
-# YStack v2.1.1
+# YStack v2.2.0
 
 > **Philosophy:** [PHILOSOPHY.md](PHILOSOPHY.md) | **Architecture & Blueprint:** [BLUEPRINT.md](BLUEPRINT.md) | **4-Arm Benchmark:** [evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md) | **Dogfood Contracts:** [PRINCIPLES.md](PRINCIPLES.md) · [GOALS.md](GOALS.md) · [INSIGHTS.md](INSIGHTS.md)
 
 **Elemental, multi-harness personal multi-agent operating system** (MIT, zero runtime dependencies, Node >= 22 ESM + stdlib Python).
 
-Backed by a 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md)), YStack ships **4 Elemental Core Skills** (`design-principles`, `project-goals`, `empirical-research`, `orchestrate` — **821 B total frontmatter**), 12 self-contained optional pack skills (`packs/shortcuts/` incl. `/ystack` & `/ystack-help` + `packs/visual/visualize` + `packs/colleague-qa/ask-colleague`), and strictly verified commit-pinned upstream overlays fetched via `ystack fetch` (**0 hollow stubs**).
+Backed by a 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md)), YStack ships **4 Elemental Core Skills** (`design-principles`, `project-goals`, `empirical-research`, `orchestrate` — **821 B total frontmatter**), 13 self-contained optional pack skills (`packs/shortcuts/` incl. `/ystack`, `/ystack-help`, `/recap` + `packs/visual/visualize` + `packs/colleague-qa/ask-colleague`), and strictly verified commit-pinned upstream overlays fetched via `ystack fetch` (**0 hollow stubs**).
 
 ## 30-Second Quickstart
 
@@ -34,10 +34,10 @@ node bin/ystack.mjs hooks --dry-run
 | **`elemental`** (flagship) | `core-elemental` | 4 | **821 B** | 1,000 B | 0 |
 | **`visual`** (thin router) | `core-elemental`, `visual` | 5 | **1,033 B** | 2,500 B | 0 |
 | **`knowledge`** (docs/decks/Q&A) | `core-elemental`, `visual`, `colleague-qa` | 6 | **1,245 B** | 2,500 B | 0 |
-| **`cli`** | `core-elemental`, `shortcuts` | 14 | **2,537 B** | 4,000 B | 0 |
-| **`mobile`** | `core-elemental`, `shortcuts`, `visual` | 15 | **2,749 B** | 5,000 B | 0 |
-| **`web`** | `core-elemental`, `shortcuts`, `visual`, `colleague-qa`, `web` | 17 | **3,125 B** | 5,000 B | 1 (`break-ui`, pinned) |
-| **`full`** | `core-elemental`, `shortcuts`, `visual`, `colleague-qa`, `web` | 17 | **3,125 B** | 6,000 B | 1 (`break-ui`, pinned) |
+| **`cli`** | `core-elemental`, `shortcuts` | 15 | **2,751 B** | 4,000 B | 0 |
+| **`mobile`** | `core-elemental`, `shortcuts`, `visual` | 16 | **2,963 B** | 5,000 B | 0 |
+| **`web`** | `core-elemental`, `shortcuts`, `visual`, `colleague-qa`, `web` | 18 | **3,339 B** | 5,000 B | 1 (`break-ui`, pinned) |
+| **`full`** | `core-elemental`, `shortcuts`, `visual`, `colleague-qa`, `web` | 18 | **3,339 B** | 6,000 B | 1 (`break-ui`, pinned) |
 
 ## Architecture Overview
 
@@ -68,7 +68,7 @@ flowchart LR
 | `ystack fetch [--dry-run] [--skill <name>] [--local-fixture <dir>]` | Fail-closed fetch + 6-gate supply-chain vet for verified 40-hex commit-pinned upstreams in `ystack.lock.json` |
 | `ystack sync [--profile elemental\|visual\|knowledge\|cli\|web\|mobile\|full] [--dry-run] [--targets ...] [--dest <dir>]` | Apply overlays, materialize owned `references/*.md` (pruning stale refs), prune stale managed symlinks, project per-skill symlinks (never touches `~/.agents/skills/`) |
 | `ystack hooks [--dry-run] [--dest <dir>]` | Emit & non-destructively merge Antigravity `~/.gemini/config/hooks.json` and Claude/Codex `hooks.json` wired to fail-closed `ystack-guard.mjs` |
-| `ystack doctor [--dir <path>] [--strict]` | Verify 4 core skills `fm <= 260 B`, 12 optional pack skills `fm <= 249 B`, 1 verified overlay `fm <= 300 B`, strict YAML, all 7 profile budgets, dead legacy ref bans, pure-Markdown zero raw HTML, zero secrets |
+| `ystack doctor [--dir <path>] [--strict]` | Verify 4 core skills `fm <= 260 B`, 13 optional pack skills `fm <= 249 B`, 1 verified overlay `fm <= 300 B`, strict YAML, all 7 profile budgets, dead legacy ref bans, pure-Markdown zero raw HTML, zero secrets |
 | `ystack vet <dir \| file --outbound [--dir <path>] [--json]>` | Run 6-gate supply-chain vet on a directory OR 4-gate outbound colleague boundary check (`forbidden-term`, `internal-jargon`, `raw-html`, `silence-approval`) on a single file |
 | `ystack check [--dir <path>]` | Run bundled stdlib `tools/elemental.py` structural check on `PRINCIPLES.md`, `GOALS.md`, and `docs/research/` |
 | `ystack eval [smoke \| setup <dir> \| score <dir> \| compare <base> <cand> [--json]]` | Run Tri-State Able-to-Fail smoke test, scaffold S1–S6 synthetic fixtures, score 26 deterministic probes, or compare baseline vs candidate deltas |

@@ -16,5 +16,5 @@ When invoked as `/ystack <your request or raw idea>`:
    - **Tests & Acceptance First (`project-goals`)**: Define failing-first checks before edits; static checks first -> mixed blind review (max 2 rework rounds).
    - **Conclusion First & Zero Fluff (`design-principles`)**: Lead with the verdict; for major forks show `0: Baseline` + 3 distinct options + 1 recommendation.
 3. **Route Explicit Sub-Commands (if named after `/ystack`)**:
-   - `sharpen` | `reframe` | `how` | `why` | `teach` | `interrogate` | `blast-radius` | `no-prose` | `visualize` | `ask-colleague` -> read and execute that skill directly.
+   - `recap` | `sharpen` | `reframe` | `how` | `why` | `teach` | `interrogate` | `blast-radius` | `no-prose` | `visualize` | `ask-colleague` -> read and execute that skill directly.
    - `habit <note>` -> record private cross-project preference via `ystack note`.
