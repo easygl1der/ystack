@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "ystack",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "drop": [],
   "budgets": {
     "coreSkillFmMaxBytes": 260,
@@ -67,6 +67,9 @@
     "visual": [
       "visualize"
     ],
+    "colleague-qa": [
+      "ask-colleague"
+    ],
     "web": [
       "break-ui"
     ]
@@ -81,7 +84,8 @@
     ],
     "knowledge": [
       "core-elemental",
-      "visual"
+      "visual",
+      "colleague-qa"
     ],
     "cli": [
       "core-elemental",
@@ -91,6 +95,7 @@
       "core-elemental",
       "shortcuts",
       "visual",
+      "colleague-qa",
       "web"
     ],
     "mobile": [
@@ -102,6 +107,7 @@
       "core-elemental",
       "shortcuts",
       "visual",
+      "colleague-qa",
       "web"
     ]
   }

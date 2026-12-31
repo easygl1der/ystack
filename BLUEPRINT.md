@@ -1,4 +1,4 @@
-# YStack v2.0.0 Living Architecture & Blueprint
+# YStack v2.1.0 Living Architecture & Blueprint
 
 > **Philosophy:** [PHILOSOPHY.md](PHILOSOPHY.md) | **Benchmark Data:** [evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md) | **Principles:** [PRINCIPLES.md](PRINCIPLES.md) | **Goals:** [GOALS.md](GOALS.md) | **Insights:** [INSIGHTS.md](INSIGHTS.md)
 > **Purpose:** Single source of truth for YStack's architecture, Poteto L1–L7 spine, elemental core skills, self-contained optional packs, verified commit-pinned overlays, and repo layout.
@@ -70,6 +70,10 @@ In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RES
 - **7-Row Delivery Router**: Carousel, Mermaid/PNG diagrams, raster image generation + eyes-on QA, self-contained HTML explainers (anti-fake-UI-mockup red line), collaborative cloud docs, external video links, and Slide Decks/PPTs (with Tool-Plane Discovery Rule: check local specialist skills first).
 - **On-Demand References (0 always-on bytes)**: `references/harness-bindings.md`, `references/image-generation.md`, `references/html-visuals-and-charts.md`.
 
+### `packs/colleague-qa/ask-colleague/` (`212 B` fm + on-demand reference)
+- **4-Step Zero-Rework Q&A Loop**: Zero-Duplicate Pre-Flight (search all primary history first), Split Received vs True Gaps vs Cross-Team Owner, 3-Minute Ultra-Lean Format (checkboxes/tables, no silence=approval on money/accounting/permissions/approvers), and Privacy & Boundary Gate (`ystack vet <file> --outbound`).
+- **On-Demand Reference (0 always-on bytes)**: `references/qa-template-and-checklist.md`.
+
 ---
 
 ## 4. Verified Commit-Pinned External Overlays (`overlays/` + `ystack.lock.json`)
@@ -82,7 +86,7 @@ In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RES
 
 ## 5. Measured Profile Budgets & Repository Layout
 
-- **7 Profiles (`ystack doctor --strict`)**: `elemental` **821 / 1,000 B** (4 skills), `visual` **1,033 / 2,500 B** (5), `knowledge` **1,033 / 2,500 B** (5), `cli` **2,103 / 4,000 B** (12, 0 unfetched), `mobile` **2,315 / 5,000 B** (13, 0 unfetched), `web` **2,479 / 5,000 B** (14, 1 pinned), `full` **2,479 / 6,000 B** (14, 1 pinned).
+- **7 Profiles (`ystack doctor --strict`)**: `elemental` **821 / 1,000 B** (4 skills), `visual` **1,033 / 2,500 B** (5), `knowledge` **1,245 / 2,500 B** (6), `cli` **2,103 / 4,000 B** (12, 0 unfetched), `mobile` **2,315 / 5,000 B** (13, 0 unfetched), `web` **2,691 / 5,000 B** (15, 1 pinned), `full` **2,691 / 6,000 B** (15, 1 pinned).
 
 ```text
 easygl1der/ystack/
@@ -91,14 +95,14 @@ easygl1der/ystack/
 ├── BLUEPRINT.md                 # This living architecture & skill blueprint
 ├── PRINCIPLES.md / GOALS.md / INSIGHTS.md  # Self-dogfooded living contracts
 ├── LICENSE / THIRD_PARTY_NOTICES.md
-├── package.json                 # v2.0.0, Node >= 22 ESM, zero runtime dependencies
-├── .ystack.json                 # Self-dogfooded project config, hygiene & review pool
-├── ystack.json                  # Packs (core-elemental/shortcuts/visual/web), 7 profiles, elemental <= 1000 B
+├── package.json                 # v2.1.0, Node >= 22 ESM, zero runtime dependencies
+├── .ystack.json                 # Self-dogfooded project config, hygiene, review pool & stakeholder boundary
+├── ystack.json                  # Packs (core-elemental/shortcuts/visual/colleague-qa/web), 7 profiles, elemental <= 1000 B
 ├── ystack.lock.json             # 100% verified 40-hex commit-pinned upstream lockfile
 ├── .github/workflows/ystack-gardener.yml   # Weekly zero-token deterministic CI gardener
 ├── bin/ystack.mjs               # CLI: init | status | task | handoff | note | log-event | curate | fetch | sync | hooks | doctor | vet | check | eval | prune | help
 ├── core/                        # 4 Elemental Core Skills (fm <= 260 B, total <= 1000 B)
-├── packs/                       # 9 self-contained optional skills (shortcuts/ + visual/visualize/ + references/)
+├── packs/                       # 10 self-contained optional skills (shortcuts/ + visual/visualize/ + colleague-qa/ask-colleague/ + references/)
 ├── overlays/                    # Strictly verified commit-pinned external overlays (web/break-ui)
 ├── adapters/                    # check-budget, markdown-hygiene, project-symlinks, fetch-upstream, hooks-emit, ystack-guard, vet-upstream, prune-hygiene, user-home, curate-candidate
 ├── evals/                       # setup-fixtures.mjs (S1-S6), score-probes.mjs (26 probes), BENCHMARK-RESULTS.md

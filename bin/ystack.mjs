@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { runDoctor } from '../adapters/check-budget.mjs';
 import { syncSkills } from '../adapters/project-symlinks.mjs';
 import { emitHooks } from '../adapters/hooks-emit.mjs';
-import { vetDirectory } from '../adapters/vet-upstream.mjs';
+import { vetDirectory, vetOutboundFile } from '../adapters/vet-upstream.mjs';
 import { runPrune } from '../adapters/prune-hygiene.mjs';
 import { fetchUpstreams } from '../adapters/fetch-upstream.mjs';
 import { appendUserNote, logSkillEvent, readCompactHabits } from '../adapters/user-home.mjs';
@@ -32,8 +32,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
-const BOOLEAN_FLAGS = new Set(['force', 'strict', 'dry-run', 'json', 'help', 'apply', 'compare']);
-const PRESENCE_ONLY_BOOLEAN_FLAGS = new Set(['compare']);
+const BOOLEAN_FLAGS = new Set(['force', 'strict', 'dry-run', 'json', 'help', 'apply', 'compare', 'outbound']);
+const PRESENCE_ONLY_BOOLEAN_FLAGS = new Set(['compare', 'outbound']);
 const VALUE_FLAGS = new Set(['dir', 'profile', 'targets', 'dest', 'out', 'as-of', 'skill', 'local-fixture', 'lane', 'done', 'phase', 'kind', 'text', 'outcome']);
 
 function parseBoolValue(val) {
@@ -105,7 +105,7 @@ export function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`ystack v2.0.0 — Elemental, multi-harness personal multi-agent OS
+  console.log(`ystack v2.1.0 — Elemental, multi-harness personal multi-agent OS
 
 Usage:
   ystack init      [--profile elemental|visual|knowledge|cli|web|mobile|full] [--dir <path>]
@@ -119,7 +119,7 @@ Usage:
   ystack sync      [--profile elemental|visual|knowledge|cli|web|mobile|full] [--dry-run] [--targets antigravity,claude,codex,cursor] [--dest <dir>]
   ystack hooks     [--dry-run] [--dest <dir>]
   ystack doctor    [--dir <path>] [--strict]
-  ystack vet       <dir>
+  ystack vet       <dir | file --outbound [--dir <path>] [--json]>
   ystack check     [--dir <path>] [--strict]
   ystack eval      [smoke | setup <dir> [--force] | score <dir> [--json] | compare <base> <cand> [--json]]
   ystack prune     [--dir <path>] [--apply] [--strict] [--json]
@@ -313,6 +313,25 @@ function cmdDoctor(args) {
 }
 
 function cmdVet(args) {
+  if (args.outbound) {
+    const file = args._[1];
+    if (!file) {
+      throw new Error('Usage: ystack vet <file> --outbound [--dir <path>] [--json]');
+    }
+    const res = vetOutboundFile(file, { dir: typeof args.dir === 'string' ? args.dir : undefined });
+    if (args.json) {
+      console.log(JSON.stringify(res, null, 2));
+      return res.ok ? 0 : 1;
+    }
+    console.log(`ystack vet --outbound (${res.file})`);
+    for (const f of res.findings) {
+      const loc = f.line ? `line ${f.line}` : 'file';
+      console.error(`  [${f.category}] (${loc}): ${f.message}`);
+    }
+    console.log(res.ok ? 'OUTBOUND VET: PASS' : 'OUTBOUND VET: FAIL');
+    return res.ok ? 0 : 1;
+  }
+
   const dir = args._[1] || args.dir || '.';
   const res = vetDirectory(dir);
   console.log(`ystack vet (${res.dir})`);
