@@ -60,9 +60,11 @@ test('doctor --strict passes with 4 elemental core skills <= 260 B (< 1000 B tot
   assert.match(out, /- elemental: 4 skills, 821 B \/ 1000 B/);
   assert.match(out, /- visual: 5 skills, 1033 B \/ 2500 B/);
   assert.match(out, /- knowledge: 6 skills, 1245 B \/ 2500 B/);
-  assert.match(out, /- cli: 12 skills, 2103 B \/ 4000 B/);
-  assert.match(out, /- full: 15 skills,/);
+  assert.match(out, /- cli: 14 skills, 2537 B \/ 4000 B/);
+  assert.match(out, /- full: 17 skills,/);
   assert.match(out, /ask-colleague \[colleague-qa\]: 212 B/);
+  assert.match(out, /ystack \[shortcuts\]: 199 B/);
+  assert.match(out, /ystack-help \[shortcuts\]: 235 B/);
   assert.match(out, /visualize \[visual\]: 212 B/);
   assert.match(out, /DOCTOR: PASS/);
 
@@ -177,7 +179,7 @@ test('symlinked CLI executable runs help and rejects invalid command (P0-1) and 
 
     const helpRes = spawnSync(process.execPath, [linkPath, 'help'], { encoding: 'utf8' });
     assert.equal(helpRes.status, 0);
-    assert.match(helpRes.stdout, /ystack v2\.1\.0/);
+    assert.match(helpRes.stdout, /ystack v2\.1\.1/);
 
     const badRes = spawnSync(process.execPath, [linkPath, 'invalid'], { encoding: 'utf8' });
     assert.equal(badRes.status, 1);
@@ -297,9 +299,12 @@ test('sync supports elemental profile, preserves user-owned & alias skills, prun
     runCli(['sync', '--profile', 'visual', '--dest', dest]);
     assert.ok(!fs.existsSync(staleRef), 'stale removed reference file must be pruned on re-sync');
 
-    // CLI profile now has 12 skills and 0 unfetched upstream overlays!
+    // CLI profile now has 14 skills (incl. ystack & ystack-help) and 0 unfetched upstream overlays!
     const cliOut = runCli(['sync', '--profile', 'cli', '--dest', dest]);
-    assert.match(cliOut, /skills materialized: 12 \(unfetched upstream overlays using fallback: 0\)/);
+    assert.match(cliOut, /skills materialized: 14 \(unfetched upstream overlays using fallback: 0\)/);
+    assert.ok(fs.existsSync(path.join(dest, 'active', 'ystack', 'SKILL.md')));
+    assert.ok(fs.existsSync(path.join(dest, 'active', 'ystack-help', 'SKILL.md')));
+    assert.match(fs.readFileSync(path.join(dest, 'active', 'ystack-help', 'SKILL.md'), 'utf8'), /disable-model-invocation:\s*true/);
 
     // Knowledge profile syncs 6 skills incl. ask-colleague + references/qa-template-and-checklist.md
     const knOut = runCli(['sync', '--profile', 'knowledge', '--dest', dest]);

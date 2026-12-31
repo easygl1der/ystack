@@ -105,7 +105,7 @@ export function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`ystack v2.1.0 — Elemental, multi-harness personal multi-agent OS
+  console.log(`ystack v2.1.1 — Elemental, multi-harness personal multi-agent OS
 
 Usage:
   ystack init      [--profile elemental|visual|knowledge|cli|web|mobile|full] [--dir <path>]
