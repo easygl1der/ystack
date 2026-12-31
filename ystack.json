@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "ystack",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "drop": [],
   "budgets": {
     "coreSkillFmMaxBytes": 260,
@@ -55,6 +55,8 @@
       "orchestrate"
     ],
     "shortcuts": [
+      "ystack",
+      "ystack-help",
       "reframe",
       "sharpen",
       "how",

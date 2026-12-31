@@ -279,9 +279,6 @@ export function runDoctor(repoRoot, options = {}) {
         if (skillName !== dirName) {
           errors.push(`${relDir}/SKILL.md: frontmatter name "${skillName}" != directory "${dirName}"`);
         }
-        if (fm.fields['disable-model-invocation'] === 'true') {
-          errors.push(`${relDir}/SKILL.md: disable-model-invocation: true is prohibited`);
-        }
         if (fm.bytes > optionalMax) {
           errors.push(`${relDir}/SKILL.md: frontmatter ${fm.bytes} B exceeds ${optionalMax} B`);
         }
