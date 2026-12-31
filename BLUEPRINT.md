@@ -1,4 +1,4 @@
-# YStack v2.1.1 Living Architecture & Blueprint
+# YStack v2.2.0 Living Architecture & Blueprint
 
 > **Philosophy:** [PHILOSOPHY.md](PHILOSOPHY.md) | **Benchmark Data:** [evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md) | **Principles:** [PRINCIPLES.md](PRINCIPLES.md) | **Goals:** [GOALS.md](GOALS.md) | **Insights:** [INSIGHTS.md](INSIGHTS.md)
 > **Purpose:** Single source of truth for YStack's architecture, Poteto L1–L7 spine, elemental core skills, self-contained optional packs, verified commit-pinned overlays, and repo layout.
@@ -54,11 +54,12 @@ In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RES
 
 ## 3. Optional YStack-Owned Packs (`packs/`, each `fm <= 249 B`)
 
-### `packs/shortcuts/` (10 self-contained personal workflow skills)
+### `packs/shortcuts/` (11 self-contained personal workflow skills)
 | Skill | FM Bytes | Role |
 |---|---|---|
 | `ystack` | 199 B | Single `/ystack` slash entry point: sharpen/reframe, apply L0-first core, and route shortcuts |
 | `ystack-help` | 235 B | Manual-only `/ystack-help` guide (`disable-model-invocation: true`) for setup, skill picking, and troubleshooting |
+| `recap` | 214 B | Evidence-backed recent work summary from Git/PRs, items, chats, and live state (`/recap` or natural language) |
 | `reframe` | 167 B | Challenge problem framing & hidden assumptions before coding |
 | `sharpen` | 170 B | Tighten vague specs into falsifiable acceptance criteria & commands |
 | `how` | 142 B | Trace real runtime behavior & module ownership from source |
@@ -88,7 +89,7 @@ In our 4-arm blinded benchmark ([evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RES
 
 ## 5. Measured Profile Budgets & Repository Layout
 
-- **7 Profiles (`ystack doctor --strict`)**: `elemental` **821 / 1,000 B** (4 skills), `visual` **1,033 / 2,500 B** (5), `knowledge` **1,245 / 2,500 B** (6), `cli` **2,537 / 4,000 B** (14, 0 unfetched), `mobile` **2,749 / 5,000 B** (15, 0 unfetched), `web` **3,125 / 5,000 B** (17, 1 pinned), `full` **3,125 / 6,000 B** (17, 1 pinned).
+- **7 Profiles (`ystack doctor --strict`)**: `elemental` **821 / 1,000 B** (4 skills), `visual` **1,033 / 2,500 B** (5), `knowledge` **1,245 / 2,500 B** (6), `cli` **2,751 / 4,000 B** (15, 0 unfetched), `mobile` **2,963 / 5,000 B** (16, 0 unfetched), `web` **3,339 / 5,000 B** (18, 1 pinned), `full` **3,339 / 6,000 B** (18, 1 pinned).
 
 ```text
 easygl1der/ystack/
@@ -97,14 +98,14 @@ easygl1der/ystack/
 ├── BLUEPRINT.md                 # This living architecture & skill blueprint
 ├── PRINCIPLES.md / GOALS.md / INSIGHTS.md  # Self-dogfooded living contracts
 ├── LICENSE / THIRD_PARTY_NOTICES.md
-├── package.json                 # v2.1.1, Node >= 22 ESM, zero runtime dependencies
+├── package.json                 # v2.2.0, Node >= 22 ESM, zero runtime dependencies
 ├── .ystack.json                 # Self-dogfooded project config, hygiene, review pool & stakeholder boundary
 ├── ystack.json                  # Packs (core-elemental/shortcuts/visual/colleague-qa/web), 7 profiles, elemental <= 1000 B
 ├── ystack.lock.json             # 100% verified 40-hex commit-pinned upstream lockfile
 ├── .github/workflows/ystack-gardener.yml   # Weekly zero-token deterministic CI gardener
 ├── bin/ystack.mjs               # CLI: init | status | task | handoff | note | log-event | curate | fetch | sync | hooks | doctor | vet | check | eval | prune | help
 ├── core/                        # 4 Elemental Core Skills (fm <= 260 B, total <= 1000 B)
-├── packs/                       # 12 self-contained optional skills (shortcuts/ incl. ystack & ystack-help + visual/visualize/ + colleague-qa/ask-colleague/ + references/)
+├── packs/                       # 13 self-contained optional skills (shortcuts/ incl. ystack, ystack-help, recap + visual/visualize/ + colleague-qa/ask-colleague/ + references/)
 ├── overlays/                    # Strictly verified commit-pinned external overlays (web/break-ui)
 ├── adapters/                    # check-budget, markdown-hygiene, project-symlinks, fetch-upstream, hooks-emit, ystack-guard, vet-upstream, prune-hygiene, user-home, curate-candidate
 ├── evals/                       # setup-fixtures.mjs (S1-S6), score-probes.mjs (26 probes), BENCHMARK-RESULTS.md
