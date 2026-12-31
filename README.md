@@ -1,4 +1,4 @@
-# YStack v2.2.0
+# YStack v2.3.0
 
 > **Philosophy:** [PHILOSOPHY.md](PHILOSOPHY.md) | **Architecture & Blueprint:** [BLUEPRINT.md](BLUEPRINT.md) | **4-Arm Benchmark:** [evals/BENCHMARK-RESULTS.md](evals/BENCHMARK-RESULTS.md) | **Dogfood Contracts:** [PRINCIPLES.md](PRINCIPLES.md) · [GOALS.md](GOALS.md) · [INSIGHTS.md](INSIGHTS.md)
 
@@ -34,10 +34,10 @@ node bin/ystack.mjs hooks --dry-run
 | **`elemental`** (flagship) | `core-elemental` | 4 | **821 B** | 1,000 B | 0 |
 | **`visual`** (thin router) | `core-elemental`, `visual` | 5 | **1,033 B** | 2,500 B | 0 |
 | **`knowledge`** (docs/decks/Q&A) | `core-elemental`, `visual`, `colleague-qa` | 6 | **1,245 B** | 2,500 B | 0 |
-| **`cli`** | `core-elemental`, `shortcuts` | 15 | **2,751 B** | 4,000 B | 0 |
-| **`mobile`** | `core-elemental`, `shortcuts`, `visual` | 16 | **2,963 B** | 5,000 B | 0 |
-| **`web`** | `core-elemental`, `shortcuts`, `visual`, `colleague-qa`, `web` | 18 | **3,339 B** | 5,000 B | 1 (`break-ui`, pinned) |
-| **`full`** | `core-elemental`, `shortcuts`, `visual`, `colleague-qa`, `web` | 18 | **3,339 B** | 6,000 B | 1 (`break-ui`, pinned) |
+| **`cli`** | `core-elemental`, `shortcuts` | 15 | **2,782 B** | 4,000 B | 0 |
+| **`mobile`** | `core-elemental`, `shortcuts`, `visual` | 16 | **2,994 B** | 5,000 B | 0 |
+| **`web`** | `core-elemental`, `shortcuts`, `visual`, `colleague-qa`, `web` | 18 | **3,370 B** | 5,000 B | 1 (`break-ui`, pinned) |
+| **`full`** | `core-elemental`, `shortcuts`, `visual`, `colleague-qa`, `web` | 18 | **3,370 B** | 6,000 B | 1 (`break-ui`, pinned) |
 
 ## Architecture Overview
 
@@ -64,6 +64,7 @@ flowchart LR
 | `ystack handoff <slug> [--dir <path>] [--json]` | Emit `< 3 KB` sanitized review handoff packet and fail-closed above `review.maxReworkRounds` (default `2`) |
 | `ystack note --kind habit\|preference\|anti-pattern\|friction\|lexicon --text '<text>'` | Record private cross-project habit/lexicon note in `$YSTACK_HOME/notes.jsonl` (outside git) |
 | `ystack log-event --skill <name> --outcome used\|overridden\|friction` | Record zero-PII skill utility telemetry in `$YSTACK_HOME/events.jsonl` (audited by `ystack prune`) |
+| `ystack recap-mark [--scope <name>] [--set] [--at <ISO>] [--json]` | Read or update incremental `/recap` delta watermark in `$YSTACK_HOME/recap-state.json` (zero PII, outside Git) |
 | `ystack curate [--compare] <candA> [<candB>] [--json]` | 4-axis deterministic curation filter (`adopt` / `extract-pattern` / `reject`) and side-by-side A/B candidate pre-filter |
 | `ystack fetch [--dry-run] [--skill <name>] [--local-fixture <dir>]` | Fail-closed fetch + 6-gate supply-chain vet for verified 40-hex commit-pinned upstreams in `ystack.lock.json` |
 | `ystack sync [--profile elemental\|visual\|knowledge\|cli\|web\|mobile\|full] [--dry-run] [--targets ...] [--dest <dir>]` | Apply overlays, materialize owned `references/*.md` (pruning stale refs), prune stale managed symlinks, project per-skill symlinks (never touches `~/.agents/skills/`) |

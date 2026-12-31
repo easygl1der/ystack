@@ -1,27 +1,27 @@
 ---
 name: recap
-description: "Summarize recent work from verified Git/PRs, items, chats, and live state: shipped outcomes, active tracks, and items waiting on you. Use for /recap or '总结最近做了什么'."
+description: "Smart incremental Command Recap: delta since last recap grouped by workstream, [D1..Dn] one-line chat decisions, [H1..Hn] ready handoffs, and optional /recap board. Use for /recap or '总结最近做了什么'."
 ---
 
-# Recap — Evidence-Backed Recent Work Summary
+# Recap v2 — Smart Incremental Command Deck
 
-Catch the user up on what actually happened in a time window (default: **last 24 hours / today**, or the exact window/topic they named such as `3d`, `this week`, `since my last message`, or `<topic>`).
+Two-phase loop that turns status updates into 1-sentence chat execution.
 
-## 1. Read-Only, Multi-Source Verification First
-Keep this turn **strictly read-only** (never edit code, start jobs, or mutate state). Gather facts from real records rather than memory:
-- **Code & PRs**: check merged and open PRs (`gh pr list`, `git log --since=...`) and actual live deployment state when available.
-- **Tasks & Conversations**: check open/completed items (e.g., Orca `bot item list --all`, `bot chats`, or active issue tracker) so work finished in Side Chats is never missed.
-- **State the exact window** you scanned (never silently turn "this week" into "last 2 hours"). Ignore stale/zombie entries unless they block active work.
+## Phase 1 — Read-Only Incremental Recap (`/recap [window|topic|board]`)
+Keep Phase 1 **strictly read-only** on code/jobs (only updating the recap watermark at the end).
 
-## 2. Plain-Words Output Contract (Conclusion First)
-Write like one colleague catching up another: short plain sentences, zero internal jargon, no commit hashes, file paths, or test counts unless needed to act. Never conflate **PR opened / merged** with **Live**.
+1. **Delta Watermark & Scan Timestamp First**: Capture `scanStartedAt` (current UTC ISO-8601) BEFORE scanning sources so events arriving mid-scan are never missed, then run `ystack recap-mark --json` (or check `$YSTACK_HOME/recap-state.json`) to find when the user last recapped. Default window = **since last recap** (fallback: last 24h if none, or exact user override like `3d`, `7d`, `all`, `<topic>`). Always state the exact scanned window.
+2. **Verify Real Sources in Parallel** (never invent from memory):
+   - Git/PRs (`gh pr list`, `git log --since=...`) & live deployment state (strictly separate **Live**, **Merged-not-live**, **Open PR**).
+   - Tracker items & active Side Chats (issue tracker, active chats) so Side-Chat work is never missed. Ignore idle zombies unless blocking a track.
+3. **Output Contract (Plain Words, Conclusion First, Zero Fluff)**:
+   - **Headline (1 line)**: Biggest concrete changes since last recap + how many `[D]` calls wait on the user (or "nothing waits on you").
+   - **Waiting on You — Decision Queue (`[D1]..[Dn]`)**: ONLY genuine owner calls, numbered for 1-line chat replies. Each bullet = what changes + `A (recommended)` / `B` + risk + clickable link. End with 1 short reply hint (e.g., *"Reply `all recommended` or `D1 A, D2 defer` to execute directly"*). Note any hard release-card red line explicitly.
+   - **Workstreams (Delta by Business Track)**: Group shipped outcomes & active tracks by workstream (plain user impact + 1 real number; no raw hashes/paths unless needed to act).
+   - **Ready to Deliver / Hand Off (`[H1]..[Hn]`)**: Shipped work ready to announce or hand over to colleagues (can trigger `ask-colleague` plain-text copy on approval).
+   - **Visual Board (Opt-in Only)**: Only when the user asks `/recap board` / `/recap 看板` (or >15 tangled tracks), read `references/board-and-state.md` and emit a concise interactive board via `visualize`.
+4. **Update Watermark (Unfiltered Full Recaps Only)**: After printing an **unfiltered full recap**, run `ystack recap-mark --set --at <scanStartedAt> --json` so events arriving mid-scan are never skipped. **NEVER advance the `default` watermark** after a topic-filtered or explicit-window recap (use `--scope <topic>` if tracking a topic separately).
 
-1. **1-Line Headline Verdict**: Name the top 1–3 concrete outcomes and state immediately whether anything waits on the user (or "nothing waits on you").
-2. **Visuals First (only if real artifacts already exist)**: Show existing screenshots or a tiny Mermaid diagram (`<= 6` boxes) only when it clarifies a visible change or dependency; never fake screenshots or draw status-list boxes.
-3. **Shipped / Done (User-Visible Outcomes)**: One plain bullet per finished outcome ("Search stopped timing out after adding the index", not "PR merged, CI green"). Include one real measured before/after number when meaningful. Never mark something Done if it still waits on the user.
-4. **In Progress (Active Only)**: Only genuinely moving tracks, 1 line each with current stage and next milestone.
-5. **Waiting on You (Decidable From the Reply Alone)**: List ONLY calls only the user can make (approvals, product picks, red lines, missing access). For each: clickable link, what changes, your recommendation, and the risk. Never invent fake action items.
-6. **Recurring Blockers / Lessons (Optional — 0 allowed)**: At most 2 real recurring problems or causal lessons, only if genuinely earned.
-
-## 3. Outbound Safety
-If the user asks for a team- or partner-shareable recap, strip internal engineering/agent jargon and sensitive terms (running `ystack vet <file> --outbound` if saved to a file).
+## Phase 2 — Chat-to-Action Execution (User Replies to `[D]` / `[H]`)
+When the user replies in chat (e.g. `"all recommended"`, `"D1 A, H1 draft note for Ops"`):
+- Resolve every referenced `[D*]` / `[H*]` deterministically, execute all reversible dispatches, PR/task updates, and `ask-colleague` drafts immediately, respect the 4 owner red lines strictly, and reply with a crisp 1-block execution receipt.

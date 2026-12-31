@@ -60,10 +60,10 @@ test('doctor --strict passes with 4 elemental core skills <= 260 B (< 1000 B tot
   assert.match(out, /- elemental: 4 skills, 821 B \/ 1000 B/);
   assert.match(out, /- visual: 5 skills, 1033 B \/ 2500 B/);
   assert.match(out, /- knowledge: 6 skills, 1245 B \/ 2500 B/);
-  assert.match(out, /- cli: 15 skills, 2751 B \/ 4000 B/);
+  assert.match(out, /- cli: 15 skills, 2782 B \/ 4000 B/);
   assert.match(out, /- full: 18 skills,/);
   assert.match(out, /ask-colleague \[colleague-qa\]: 212 B/);
-  assert.match(out, /recap \[shortcuts\]: 214 B/);
+  assert.match(out, /recap \[shortcuts\]: 245 B/);
   assert.match(out, /ystack \[shortcuts\]: 199 B/);
   assert.match(out, /ystack-help \[shortcuts\]: 235 B/);
   assert.match(out, /visualize \[visual\]: 212 B/);
@@ -180,7 +180,7 @@ test('symlinked CLI executable runs help and rejects invalid command (P0-1) and 
 
     const helpRes = spawnSync(process.execPath, [linkPath, 'help'], { encoding: 'utf8' });
     assert.equal(helpRes.status, 0);
-    assert.match(helpRes.stdout, /ystack v2\.2\.0/);
+    assert.match(helpRes.stdout, /ystack v2\.3\.0/);
 
     const badRes = spawnSync(process.execPath, [linkPath, 'invalid'], { encoding: 'utf8' });
     assert.equal(badRes.status, 1);
@@ -306,6 +306,7 @@ test('sync supports elemental profile, preserves user-owned & alias skills, prun
     assert.ok(fs.existsSync(path.join(dest, 'active', 'ystack', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(dest, 'active', 'ystack-help', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(dest, 'active', 'recap', 'SKILL.md')));
+    assert.ok(fs.existsSync(path.join(dest, 'active', 'recap', 'references', 'board-and-state.md')));
     assert.match(fs.readFileSync(path.join(dest, 'active', 'ystack-help', 'SKILL.md'), 'utf8'), /disable-model-invocation:\s*true/);
     assert.doesNotMatch(fs.readFileSync(path.join(dest, 'active', 'recap', 'SKILL.md'), 'utf8'), /disable-model-invocation/);
 
@@ -1443,5 +1444,73 @@ test('v2.1.0: ystack vet --outbound enforces forbiddenTerms (ASCII + CJK), inter
     assert.equal(JSON.parse(rBefore.stdout).ok, true);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('v2.3.0: ystack recap-mark reads null initially, persists ISO watermark under YSTACK_HOME, and rejects invalid scope', () => {
+  const yHome = makeTempDir('recap-mark');
+  const env = { ...process.env, YSTACK_HOME: yHome };
+  try {
+    const r0 = spawnSync(process.execPath, [CLI, 'recap-mark', '--json'], { env, encoding: 'utf8' });
+    assert.equal(r0.status, 0);
+    const j0 = JSON.parse(r0.stdout);
+    assert.equal(j0.ok, true);
+    assert.equal(j0.scope, 'default');
+    assert.equal(j0.lastRecapAt, null);
+
+    const fixedIso = '2026-12-31T17:00:00.000Z';
+    const rSet = spawnSync(process.execPath, [CLI, 'recap-mark', '--scope', 'work', '--set', '--at', fixedIso, '--json'], { env, encoding: 'utf8' });
+    assert.equal(rSet.status, 0);
+    const jSet = JSON.parse(rSet.stdout);
+    assert.equal(jSet.scope, 'work');
+    assert.equal(jSet.lastRecapAt, fixedIso);
+
+    const rRead = spawnSync(process.execPath, [CLI, 'recap-mark', '--scope', 'work', '--json'], { env, encoding: 'utf8' });
+    assert.equal(rRead.status, 0);
+    assert.equal(JSON.parse(rRead.stdout).lastRecapAt, fixedIso);
+
+    const rBadScope = spawnSync(process.execPath, [CLI, 'recap-mark', '--scope', '../bad', '--json'], { env, encoding: 'utf8' });
+    assert.equal(rBadScope.status, 1);
+    const jBad = JSON.parse(rBadScope.stdout);
+    assert.equal(jBad.ok, false);
+    assert.match(jBad.error, /Invalid recap scope/);
+
+    // P1-1: corrupt JSON recap-state.json returns lastRecapAt: null without crashing
+    const stateFile = path.join(yHome, 'recap-state.json');
+    fs.writeFileSync(stateFile, '{not-valid-json');
+    const rCorrupt = spawnSync(process.execPath, [CLI, 'recap-mark', '--json'], { env, encoding: 'utf8' });
+    assert.equal(rCorrupt.status, 0);
+    assert.equal(JSON.parse(rCorrupt.stdout).lastRecapAt, null);
+
+    // R2: writing over corrupt recap-state.json backs up corrupt content, flags recoveredFromCorrupt, and persists cleanly
+    const rCorruptWrite = spawnSync(process.execPath, [CLI, 'recap-mark', '--scope', 'recovered', '--set', '--at', fixedIso, '--json'], { env, encoding: 'utf8' });
+    assert.equal(rCorruptWrite.status, 0);
+    const jCorruptWrite = JSON.parse(rCorruptWrite.stdout);
+    assert.equal(jCorruptWrite.recoveredFromCorrupt, true);
+    assert.ok(jCorruptWrite.backupPath && fs.existsSync(jCorruptWrite.backupPath));
+    assert.equal(fs.readFileSync(jCorruptWrite.backupPath, 'utf8'), '{not-valid-json');
+    assert.equal(JSON.parse(spawnSync(process.execPath, [CLI, 'recap-mark', '--scope', 'recovered', '--json'], { env, encoding: 'utf8' }).stdout).lastRecapAt, fixedIso);
+
+    // P1-1b: {"scopes":[]} recovers cleanly to a plain object so named scope writes persist
+    fs.writeFileSync(stateFile, JSON.stringify({ scopes: [] }));
+    const rArrRecover = spawnSync(process.execPath, [CLI, 'recap-mark', '--scope', 'ops', '--set', '--at', fixedIso, '--json'], { env, encoding: 'utf8' });
+    assert.equal(rArrRecover.status, 0);
+    const jArrRecover = JSON.parse(rArrRecover.stdout);
+    assert.equal(jArrRecover.recoveredFromCorrupt, true);
+    assert.ok(jArrRecover.backupPath && fs.existsSync(jArrRecover.backupPath));
+    const rOpsRead = spawnSync(process.execPath, [CLI, 'recap-mark', '--scope', 'ops', '--json'], { env, encoding: 'utf8' });
+    assert.equal(rOpsRead.status, 0);
+    assert.equal(JSON.parse(rOpsRead.stdout).lastRecapAt, fixedIso);
+
+    // P1-2: invalid --at ("2026-02-31T00:00:00Z" and "not-a-date") fail closed with structured JSON
+    for (const badAt of ['2026-02-31T00:00:00Z', 'not-a-date', 'yesterday']) {
+      const rBadAt = spawnSync(process.execPath, [CLI, 'recap-mark', '--set', '--at', badAt, '--json'], { env, encoding: 'utf8' });
+      assert.equal(rBadAt.status, 1, `must reject invalid --at: ${badAt}`);
+      const jBadAt = JSON.parse(rBadAt.stdout);
+      assert.equal(jBadAt.ok, false);
+      assert.match(jBadAt.error, /Invalid --at timestamp/);
+    }
+  } finally {
+    fs.rmSync(yHome, { recursive: true, force: true });
   }
 });

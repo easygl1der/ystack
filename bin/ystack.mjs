@@ -10,7 +10,13 @@ import { emitHooks } from '../adapters/hooks-emit.mjs';
 import { vetDirectory, vetOutboundFile } from '../adapters/vet-upstream.mjs';
 import { runPrune } from '../adapters/prune-hygiene.mjs';
 import { fetchUpstreams } from '../adapters/fetch-upstream.mjs';
-import { appendUserNote, logSkillEvent, readCompactHabits } from '../adapters/user-home.mjs';
+import {
+  appendUserNote,
+  logSkillEvent,
+  readCompactHabits,
+  readRecapWatermark,
+  setRecapWatermark
+} from '../adapters/user-home.mjs';
 import { compareCandidates, curateCandidate } from '../adapters/curate-candidate.mjs';
 import { setupFixtures } from '../evals/setup-fixtures.mjs';
 import { EXPECTED_PROBE_IDS, checkExportPanelFixes, compareWorkspaces, scoreWorkspace } from '../evals/score-probes.mjs';
@@ -32,9 +38,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
-const BOOLEAN_FLAGS = new Set(['force', 'strict', 'dry-run', 'json', 'help', 'apply', 'compare', 'outbound']);
-const PRESENCE_ONLY_BOOLEAN_FLAGS = new Set(['compare', 'outbound']);
-const VALUE_FLAGS = new Set(['dir', 'profile', 'targets', 'dest', 'out', 'as-of', 'skill', 'local-fixture', 'lane', 'done', 'phase', 'kind', 'text', 'outcome']);
+const BOOLEAN_FLAGS = new Set(['force', 'strict', 'dry-run', 'json', 'help', 'apply', 'compare', 'outbound', 'set']);
+const PRESENCE_ONLY_BOOLEAN_FLAGS = new Set(['compare', 'outbound', 'set']);
+const VALUE_FLAGS = new Set(['dir', 'profile', 'targets', 'dest', 'out', 'as-of', 'skill', 'local-fixture', 'lane', 'done', 'phase', 'kind', 'text', 'outcome', 'scope', 'at']);
 
 function parseBoolValue(val) {
   if (typeof val === 'boolean') return val;
@@ -105,24 +111,25 @@ export function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`ystack v2.2.0 — Elemental, multi-harness personal multi-agent OS
+  console.log(`ystack v2.3.0 — Elemental, multi-harness personal multi-agent OS
 
 Usage:
-  ystack init      [--profile elemental|visual|knowledge|cli|web|mobile|full] [--dir <path>]
-  ystack status    [--dir <path>] [--json]
-  ystack task      <start|update|done> <slug> [--lane fast|standard|full] [--done '<criteria>'] [--phase <p>] [--dir <path>] [--json]
-  ystack handoff   <slug> [--dir <path>] [--json]
-  ystack note      --kind habit|preference|anti-pattern|friction|lexicon --text '<text>' [--json]
-  ystack log-event --skill <name> --outcome used|overridden|friction [--json]
-  ystack curate    [--compare] <candA> [<candB>] [--json]
-  ystack fetch     [--dry-run] [--skill <name>] [--local-fixture <dir>]
-  ystack sync      [--profile elemental|visual|knowledge|cli|web|mobile|full] [--dry-run] [--targets antigravity,claude,codex,cursor] [--dest <dir>]
-  ystack hooks     [--dry-run] [--dest <dir>]
-  ystack doctor    [--dir <path>] [--strict]
-  ystack vet       <dir | file --outbound [--dir <path>] [--json]>
-  ystack check     [--dir <path>] [--strict]
-  ystack eval      [smoke | setup <dir> [--force] | score <dir> [--json] | compare <base> <cand> [--json]]
-  ystack prune     [--dir <path>] [--apply] [--strict] [--json]
+  ystack init       [--profile elemental|visual|knowledge|cli|web|mobile|full] [--dir <path>]
+  ystack status     [--dir <path>] [--json]
+  ystack task       <start|update|done> <slug> [--lane fast|standard|full] [--done '<criteria>'] [--phase <p>] [--dir <path>] [--json]
+  ystack handoff    <slug> [--dir <path>] [--json]
+  ystack note       --kind habit|preference|anti-pattern|friction|lexicon --text '<text>' [--json]
+  ystack log-event  --skill <name> --outcome used|overridden|friction [--json]
+  ystack recap-mark [--scope <name>] [--set] [--at <ISO>] [--json]
+  ystack curate     [--compare] <candA> [<candB>] [--json]
+  ystack fetch      [--dry-run] [--skill <name>] [--local-fixture <dir>]
+  ystack sync       [--profile elemental|visual|knowledge|cli|web|mobile|full] [--dry-run] [--targets antigravity,claude,codex,cursor] [--dest <dir>]
+  ystack hooks      [--dry-run] [--dest <dir>]
+  ystack doctor     [--dir <path>] [--strict]
+  ystack vet        <dir | file --outbound [--dir <path>] [--json]>
+  ystack check      [--dir <path>] [--strict]
+  ystack eval       [smoke | setup <dir> [--force] | score <dir> [--json] | compare <base> <cand> [--json]]
+  ystack prune      [--dir <path>] [--apply] [--strict] [--json]
   ystack help`);
 }
 
@@ -547,6 +554,22 @@ function cmdLogEvent(args) {
   return 0;
 }
 
+function cmdRecapMark(args) {
+  const scope = typeof args.scope === 'string' ? args.scope : 'default';
+  const res = args.set
+    ? setRecapWatermark({ scope, at: typeof args.at === 'string' ? args.at : undefined })
+    : readRecapWatermark({ scope });
+  if (args.json) {
+    console.log(JSON.stringify({ ok: true, ...res }, null, 2));
+  } else {
+    if (res.recoveredFromCorrupt) {
+      console.warn(`WARNING: Corrupt recap-state.json backed up to ${res.backupPath}`);
+    }
+    console.log(`ystack recap-mark (${res.scope}): lastRecapAt=${res.lastRecapAt ?? 'none'}`);
+  }
+  return 0;
+}
+
 function cmdCurate(args) {
   const pos = args._.slice(1);
   if (args.compare || pos.length >= 2) {
@@ -632,6 +655,7 @@ async function main() {
       case 'handoff': code = cmdHandoff(args); break;
       case 'note': code = cmdNote(args); break;
       case 'log-event': code = cmdLogEvent(args); break;
+      case 'recap-mark': code = cmdRecapMark(args); break;
       case 'curate': code = cmdCurate(args); break;
       case 'fetch': code = await cmdFetch(args); break;
       case 'sync': code = cmdSync(args); break;
