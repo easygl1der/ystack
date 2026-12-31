@@ -29,6 +29,9 @@
     "adversarialSecurityHarness": "antigravity",
     "maxReworkRounds": 2
   },
+  "stakeholder": {
+    "forbiddenTerms": []
+  },
   "peer_bots": {
     "radar": null
   },

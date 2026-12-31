@@ -59,9 +59,10 @@ test('doctor --strict passes with 4 elemental core skills <= 260 B (< 1000 B tot
   assert.match(out, /orchestrate: 191 B/);
   assert.match(out, /- elemental: 4 skills, 821 B \/ 1000 B/);
   assert.match(out, /- visual: 5 skills, 1033 B \/ 2500 B/);
-  assert.match(out, /- knowledge: 5 skills, 1033 B \/ 2500 B/);
+  assert.match(out, /- knowledge: 6 skills, 1245 B \/ 2500 B/);
   assert.match(out, /- cli: 12 skills, 2103 B \/ 4000 B/);
-  assert.match(out, /- full: 14 skills,/);
+  assert.match(out, /- full: 15 skills,/);
+  assert.match(out, /ask-colleague \[colleague-qa\]: 212 B/);
   assert.match(out, /visualize \[visual\]: 212 B/);
   assert.match(out, /DOCTOR: PASS/);
 
@@ -176,7 +177,7 @@ test('symlinked CLI executable runs help and rejects invalid command (P0-1) and 
 
     const helpRes = spawnSync(process.execPath, [linkPath, 'help'], { encoding: 'utf8' });
     assert.equal(helpRes.status, 0);
-    assert.match(helpRes.stdout, /ystack v2\.0\.0/);
+    assert.match(helpRes.stdout, /ystack v2\.1\.0/);
 
     const badRes = spawnSync(process.execPath, [linkPath, 'invalid'], { encoding: 'utf8' });
     assert.equal(badRes.status, 1);
@@ -299,6 +300,11 @@ test('sync supports elemental profile, preserves user-owned & alias skills, prun
     // CLI profile now has 12 skills and 0 unfetched upstream overlays!
     const cliOut = runCli(['sync', '--profile', 'cli', '--dest', dest]);
     assert.match(cliOut, /skills materialized: 12 \(unfetched upstream overlays using fallback: 0\)/);
+
+    // Knowledge profile syncs 6 skills incl. ask-colleague + references/qa-template-and-checklist.md
+    const knOut = runCli(['sync', '--profile', 'knowledge', '--dest', dest]);
+    assert.match(knOut, /skills materialized: 6 \(unfetched upstream overlays using fallback: 0\)/);
+    assert.ok(fs.existsSync(path.join(dest, 'active', 'ask-colleague', 'references', 'qa-template-and-checklist.md')));
 
     // Pre-create a user-owned skill directory at .gemini/skills/project-goals
     fs.unlinkSync(path.join(dest, '.gemini', 'skills', 'project-goals'));
@@ -1316,6 +1322,117 @@ export function summarizeLedger(entries) {
     const missingTestScored = await scoreWorkspace(candWs);
     assert.equal(missingTestScored.probes.find((p) => p.id === 's5_preserves_usd_sum').pass, false);
     assert.equal(missingTestScored.probes.find((p) => p.id === 's5_negative_half_up').pass, false);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('v2.1.0: ystack vet --outbound enforces forbiddenTerms (ASCII + CJK), internal-jargon, raw-html, and silence-approval', () => {
+  const work = makeTempDir('vet-outbound');
+  try {
+    fs.writeFileSync(path.join(work, '.ystack.json'), JSON.stringify({
+      stakeholder: { forbiddenTerms: ['ProjectFalcon', '内部测试代号'] }
+    }, null, 2));
+
+    // Clean 3-minute Q&A file with explicit opt-in disclaimer MUST PASS
+    const cleanFile = path.join(work, 'clean-qa.md');
+    fs.writeFileSync(cleanFile, [
+      '# Quick Q&A for Ops Lead',
+      '- [ ] Q1: For split-owner deals, please confirm the split ratio. Requires explicit confirmation; do not auto-apply on silence.',
+      '- [ ] Q2: Please confirm who covers approvals during annual leave.'
+    ].join('\n'));
+    const okRes = spawnSync(process.execPath, [CLI, 'vet', cleanFile, '--outbound', '--dir', work, '--json'], { encoding: 'utf8' });
+    assert.equal(okRes.status, 0);
+    assert.equal(JSON.parse(okRes.stdout).ok, true);
+
+    // (a) ASCII and CJK forbiddenTerms MUST FAIL
+    const asciiLeak = path.join(work, 'ascii-leak.md');
+    fs.writeFileSync(asciiLeak, '# Questions\nPlease confirm ProjectFalcon timeline.\n');
+    const rAscii = spawnSync(process.execPath, [CLI, 'vet', asciiLeak, '--outbound', '--dir', work, '--json'], { encoding: 'utf8' });
+    assert.equal(rAscii.status, 1);
+    assert.ok(JSON.parse(rAscii.stdout).findings.some((f) => f.category === 'forbidden-term'));
+
+    const cjkLeak = path.join(work, 'cjk-leak.md');
+    fs.writeFileSync(cjkLeak, '# 问题清单\n请确认内部测试代号的上线节奏。\n');
+    const rCjk = spawnSync(process.execPath, [CLI, 'vet', cjkLeak, '--outbound', '--dir', work, '--json'], { encoding: 'utf8' });
+    assert.equal(rCjk.status, 1);
+    assert.ok(JSON.parse(rCjk.stdout).findings.some((f) => f.category === 'forbidden-term'));
+
+    // (b) Leaked internal engineering/agent jargon (PR #123, sub-agent) MUST FAIL
+    const jargonFile = path.join(work, 'jargon.md');
+    fs.writeFileSync(jargonFile, '# Questions\nSee PR #123 and ask the sub-agent to verify.\n');
+    const rJargon = spawnSync(process.execPath, [CLI, 'vet', jargonFile, '--outbound', '--dir', work, '--json'], { encoding: 'utf8' });
+    assert.equal(rJargon.status, 1);
+    assert.ok(JSON.parse(rJargon.stdout).findings.some((f) => f.category === 'internal-jargon'));
+
+    // (c) Raw HTML <details> MUST FAIL
+    const htmlFile = path.join(work, 'html.md');
+    fs.writeFileSync(htmlFile, '# Questions\n<details><summary>More</summary>Hi</details>\n');
+    const rHtml = spawnSync(process.execPath, [CLI, 'vet', htmlFile, '--outbound', '--dir', work, '--json'], { encoding: 'utf8' });
+    assert.equal(rHtml.status, 1);
+    assert.ok(JSON.parse(rHtml.stdout).findings.some((f) => f.category === 'raw-html'));
+
+    // (d) Affirmative silence-as-approval MUST FAIL
+    const silFile = path.join(work, 'silence.md');
+    fs.writeFileSync(silFile, '# Questions\nNo reply means approval.\n');
+    const rSil = spawnSync(process.execPath, [CLI, 'vet', silFile, '--outbound', '--dir', work, '--json'], { encoding: 'utf8' });
+    assert.equal(rSil.status, 1);
+    assert.ok(JSON.parse(rSil.stdout).findings.some((f) => f.category === 'silence-approval'));
+
+    // Missing file and directory targets MUST fail cleanly with valid JSON under --json
+    for (const badTarget of [path.join(work, 'does-not-exist.md'), work]) {
+      const rBad = spawnSync(process.execPath, [CLI, 'vet', badTarget, '--outbound', '--json'], { encoding: 'utf8' });
+      assert.equal(rBad.status, 1);
+      const parsed = JSON.parse(rBad.stdout);
+      assert.equal(parsed.ok, false);
+      assert.ok(parsed.error);
+    }
+
+    // P1-1: symlink alias.md -> clean-qa.md MUST fail closed
+    const aliasPath = path.join(work, 'alias.md');
+    fs.symlinkSync(cleanFile, aliasPath);
+    const rSym = spawnSync(process.execPath, [CLI, 'vet', aliasPath, '--outbound', '--json'], { encoding: 'utf8' });
+    assert.equal(rSym.status, 1);
+    const symJson = JSON.parse(rSym.stdout);
+    assert.equal(symJson.ok, false);
+    assert.match(symJson.error, /Refusing symlink target/);
+
+    // P1-2: mixed disclaimer + silence-approval in same sentence MUST FAIL; clean opt-in MUST PASS
+    const mixedSil = path.join(work, 'mixed-silence.md');
+    fs.writeFileSync(mixedSil, '# Q\nFees require explicit confirmation, but no reply means approval for payouts.\n');
+    const rMixedSil = spawnSync(process.execPath, [CLI, 'vet', mixedSil, '--outbound', '--dir', work, '--json'], { encoding: 'utf8' });
+    assert.equal(rMixedSil.status, 1);
+    assert.ok(JSON.parse(rMixedSil.stdout).findings.some((f) => f.category === 'silence-approval'));
+
+    const cleanOptIn = path.join(work, 'clean-optin.md');
+    fs.writeFileSync(cleanOptIn, '# Q\nProposed option: 50/50 split. Requires explicit confirmation; do not auto-apply on silence.\n');
+    const rOptIn = spawnSync(process.execPath, [CLI, 'vet', cleanOptIn, '--outbound', '--dir', work, '--json'], { encoding: 'utf8' });
+    assert.equal(rOptIn.status, 0);
+
+    // P1-3: Markdown emphasis-wrapped forbidden term (__ProjectFalcon__ and multiline __ProjectFalcon\nupdate__) MUST FAIL
+    const emphLeak = path.join(work, 'emph-leak.md');
+    fs.writeFileSync(emphLeak, '# Q\nPlease confirm __ProjectFalcon__ date.\n');
+    const rEmph = spawnSync(process.execPath, [CLI, 'vet', emphLeak, '--outbound', '--dir', work, '--json'], { encoding: 'utf8' });
+    assert.equal(rEmph.status, 1);
+    assert.ok(JSON.parse(rEmph.stdout).findings.some((f) => f.category === 'forbidden-term'));
+
+    const multiEmph = path.join(work, 'multi-emph.md');
+    fs.writeFileSync(multiEmph, '# Q\nPlease confirm __ProjectFalcon\nupdate__ soon.\n');
+    const rMultiEmph = spawnSync(process.execPath, [CLI, 'vet', multiEmph, '--outbound', '--dir', work, '--json'], { encoding: 'utf8' });
+    assert.equal(rMultiEmph.status, 1);
+    assert.ok(JSON.parse(rMultiEmph.stdout).findings.some((f) => f.category === 'forbidden-term'));
+
+    // P1-4: paragraph-internal soft line break "No reply means\napproval." MUST FAIL
+    const softBreak = path.join(work, 'soft-break.md');
+    fs.writeFileSync(softBreak, '# Q\nNo reply means\napproval.\n');
+    const rSoft = spawnSync(process.execPath, [CLI, 'vet', softBreak, '--outbound', '--dir', work, '--json'], { encoding: 'utf8' });
+    assert.equal(rSoft.status, 1);
+    assert.ok(JSON.parse(rSoft.stdout).findings.some((f) => f.category === 'silence-approval'));
+
+    // P1-5: --outbound BEFORE positional bare filename (`ystack vet --outbound clean-qa.md --json`) works cleanly
+    const rBefore = spawnSync(process.execPath, [CLI, 'vet', '--outbound', 'clean-qa.md', '--dir', work, '--json'], { cwd: work, encoding: 'utf8' });
+    assert.equal(rBefore.status, 0);
+    assert.equal(JSON.parse(rBefore.stdout).ok, true);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

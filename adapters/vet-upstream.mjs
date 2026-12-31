@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { findRawHtmlInMarkdown, stripCodeFromMarkdown } from './markdown-hygiene.mjs';
 
 const ALLOWED_LICENSES = new Set(['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC']);
 const COMMIT_SHA_RE = /^[0-9a-f]{40}$/;
@@ -214,6 +215,166 @@ export function vetDirectory(targetDir) {
     license,
     filesScanned: files.length,
     digest: hasher.digest('hex'),
+    findings
+  };
+}
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const INTERNAL_JARGON_PATTERNS = [
+  { label: 'PR reference', re: /\bPR\s*#\d+\b/i },
+  { label: 'commit SHA', re: /\bcommit\s+[0-9a-f]{7,40}\b/i },
+  { label: 'internal skill name', re: /(?<![A-Za-z0-9_-])y-[a-z][a-z0-9-]*(?![A-Za-z0-9_-])/i },
+  { label: 'internal framework name', re: /\bystack\b/i },
+  { label: 'internal agent term', re: /\bsub-?agent\b/i },
+  { label: 'internal metadata term', re: /\bfrontmatter\b/i }
+];
+
+const SILENCE_APPROVAL_PATTERNS = [
+  /\bno\s+reply\s+means\s+approval\b/i,
+  /\bsilence\s*(?:=|==|means|implies)\s*approval\b/i,
+  /\bif\s+(?:left\s+)?(?:blank|unanswered)[^.\n]*\b(?:we\s+will\s+(?:proceed|apply|use|auto-apply)|will\s+(?:auto-)?apply|default\s+to\s+50|assume\s+approval|proceed\s+with)\b/i,
+  /\bassumed\s+(?:approved\s+)?unless\s+you\s+reply\b/i,
+  /\bdefaults?\s+apply\s+automatically\b/i
+];
+
+const SILENCE_OPT_IN_DISCLAIMER_RE = /\b(?:do\s+not\s+auto-apply\s+on\s+silence|never\s+(?:auto-)?apply\s+on\s+silence|requires?\s+explicit\s+confirmation|no\s+silence\s*=\s*approval)\b/gi;
+
+function unwrapMarkdownEmphasis(text) {
+  return text
+    .replace(/\*\*([^*\r\n]+)\*\*/g, '$1')
+    .replace(/__([^_\r\n]+)__/g, '$1')
+    .replace(/~~([^~\r\n]+)~~/g, '$1')
+    .replace(/(?<![A-Za-z0-9_])\*([^*\r\n]+)\*(?![A-Za-z0-9_])/g, '$1')
+    .replace(/(?<![A-Za-z0-9_])_([^_\r\n]+)_(?![A-Za-z0-9_])/g, '$1');
+}
+
+function loadForbiddenTerms(filePath, explicitDir) {
+  const candidates = [];
+  if (explicitDir) candidates.push(path.join(path.resolve(explicitDir), '.ystack.json'));
+  candidates.push(path.join(path.dirname(filePath), '.ystack.json'));
+  candidates.push(path.join(process.cwd(), '.ystack.json'));
+
+  for (const cfgPath of candidates) {
+    if (!fs.existsSync(cfgPath)) continue;
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    if (cfg?.stakeholder?.forbiddenTerms === undefined) return [];
+    const terms = cfg.stakeholder.forbiddenTerms;
+    if (!Array.isArray(terms) || terms.some((t) => typeof t !== 'string' || !t.trim())) {
+      throw new Error(`Invalid stakeholder.forbiddenTerms in ${cfgPath}: expected array of non-empty strings`);
+    }
+    return terms.map((t) => t.trim());
+  }
+  return [];
+}
+
+export function vetOutboundFile(filePath, options = {}) {
+  const absFile = path.resolve(filePath);
+  if (!fs.existsSync(absFile)) {
+    throw new Error(`Outbound file does not exist: ${absFile}`);
+  }
+  const lstat = fs.lstatSync(absFile);
+  if (lstat.isSymbolicLink()) {
+    throw new Error(`Refusing symlink target in outbound vet: ${absFile}`);
+  }
+  if (!lstat.isFile()) {
+    throw new Error(`Outbound target must be a regular file (not a directory): ${absFile}`);
+  }
+
+  const forbiddenTerms = loadForbiddenTerms(absFile, options.dir);
+  const text = fs.readFileSync(absFile, 'utf8');
+  const lines = text.split(/\r?\n/);
+  const findings = [];
+
+  // 1. forbidden-term (ASCII word-boundary + paragraph-normalized unwrapped Markdown emphasis; non-ASCII/CJK clean substring)
+  const paragraphs = text.split(/\r?\n[ \t]*\r?\n/);
+  for (const term of forbiddenTerms) {
+    const isAscii = /^[\x00-\x7f]+$/.test(term);
+    const re = isAscii
+      ? new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(term)}(?![A-Za-z0-9_])`, 'i')
+      : new RegExp(escapeRegExp(term), 'i');
+    let matchedLine = null;
+    for (let i = 0; i < lines.length; i += 1) {
+      if (re.test(lines[i]) || re.test(unwrapMarkdownEmphasis(lines[i]))) {
+        matchedLine = i + 1;
+        break;
+      }
+    }
+    if (matchedLine === null) {
+      let paraLine = 1;
+      for (const para of paragraphs) {
+        const normalizedPara = para.replace(/\r?\n/g, ' ');
+        if (re.test(unwrapMarkdownEmphasis(normalizedPara))) {
+          matchedLine = paraLine;
+          break;
+        }
+        paraLine += para.split(/\r?\n/).length + 1;
+      }
+    }
+    if (matchedLine !== null) {
+      findings.push({
+        category: 'forbidden-term',
+        line: matchedLine,
+        message: `Matched configured stakeholder.forbiddenTerms entry "${term}"`
+      });
+    }
+  }
+
+  // 2. internal-jargon (outside fenced code blocks)
+  const noCode = stripCodeFromMarkdown(text);
+  const noCodeLines = noCode.split(/\r?\n/);
+  for (const pat of INTERNAL_JARGON_PATTERNS) {
+    for (let i = 0; i < noCodeLines.length; i += 1) {
+      const m = noCodeLines[i].match(pat.re);
+      if (m) {
+        findings.push({
+          category: 'internal-jargon',
+          line: i + 1,
+          message: `Leaked ${pat.label} ("${m[0]}") in outbound document`
+        });
+        break;
+      }
+    }
+  }
+
+  // 3. raw-html (shared CommonMark-aware detector)
+  const htmlHit = findRawHtmlInMarkdown(text);
+  if (htmlHit) {
+    findings.push({
+      category: 'raw-html',
+      line: null,
+      message: `Raw HTML tag "${htmlHit}" is prohibited in outbound Markdown`
+    });
+  }
+
+  // 4. silence-approval (collapse paragraph-internal soft line breaks + strip ONLY matched opt-in disclaimer spans)
+  let currentLine = 1;
+  for (const para of paragraphs) {
+    const paraLineCount = para.split(/\r?\n/).length;
+    const normalizedPara = para.replace(/\r?\n/g, ' ');
+    const clauses = normalizedPara.split(/(?<=[.!?])\s+|[;]+/);
+    for (const rawClause of clauses) {
+      const unwrapped = unwrapMarkdownEmphasis(rawClause).replace(/[*_`]/g, '').trim();
+      if (!unwrapped) continue;
+      const withoutDisclaimer = unwrapped.replace(SILENCE_OPT_IN_DISCLAIMER_RE, ' ').replace(/\s+/g, ' ').trim();
+      if (!withoutDisclaimer) continue;
+      if (SILENCE_APPROVAL_PATTERNS.some((re) => re.test(withoutDisclaimer))) {
+        findings.push({
+          category: 'silence-approval',
+          line: currentLine,
+          message: `Affirmative silence-as-approval phrasing detected: "${unwrapped.slice(0, 80)}"`
+        });
+        break;
+      }
+    }
+    currentLine += paraLineCount + 1;
+  }
+
+  return {
+    ok: findings.length === 0,
+    file: absFile,
     findings
   };
 }
