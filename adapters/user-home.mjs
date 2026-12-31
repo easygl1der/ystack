@@ -5,6 +5,117 @@ import { validateSkillName } from './project-symlinks.mjs';
 
 export const VALID_NOTE_KINDS = new Set(['habit', 'preference', 'anti-pattern', 'friction', 'lexicon']);
 export const VALID_OUTCOMES = new Set(['used', 'overridden', 'friction']);
+export const VALID_RECAP_SCOPE_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const STRICT_ISO8601_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/;
+
+function isPlainObject(v) {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
+
+export function parseStrictIsoTimestamp(rawAt) {
+  const s = String(rawAt ?? '').trim();
+  const m = s.match(STRICT_ISO8601_RE);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = Number(m[6]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return null;
+  }
+  if (m[9]) {
+    const offH = Number(m[10]);
+    const offM = Number(m[11]);
+    if (offH > 23 || offM > 59) return null;
+  }
+  const cal = new Date(Date.UTC(year, month - 1, day));
+  if (cal.getUTCFullYear() !== year || cal.getUTCMonth() !== month - 1 || cal.getUTCDate() !== day) {
+    return null;
+  }
+  const parsed = new Date(s);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
+}
+
+export function validateRecapScope(scope = 'default') {
+  const s = String(scope ?? '').trim();
+  if (!VALID_RECAP_SCOPE_RE.test(s)) {
+    throw new Error(`Invalid recap scope "${scope}": must match ${VALID_RECAP_SCOPE_RE}`);
+  }
+  return s;
+}
+
+export function readRecapWatermark({ scope = 'default', homeDir } = {}) {
+  const cleanScope = validateRecapScope(scope);
+  const dir = resolveUserHome(homeDir);
+  const statePath = path.join(dir, 'recap-state.json');
+  if (!fs.existsSync(statePath)) {
+    return { scope: cleanScope, lastRecapAt: null, statePath };
+  }
+  try {
+    const raw = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    if (!isPlainObject(raw) || !isPlainObject(raw.scopes)) {
+      return { scope: cleanScope, lastRecapAt: null, statePath };
+    }
+    const entry = raw.scopes[cleanScope];
+    const lastRecapAt = isPlainObject(entry) && typeof entry.lastRecapAt === 'string'
+      ? entry.lastRecapAt
+      : null;
+    return { scope: cleanScope, lastRecapAt, statePath };
+  } catch {
+    return { scope: cleanScope, lastRecapAt: null, statePath };
+  }
+}
+
+export function setRecapWatermark({ scope = 'default', at, homeDir } = {}) {
+  const cleanScope = validateRecapScope(scope);
+  let iso;
+  if (at !== undefined && at !== null) {
+    const parsedIso = parseStrictIsoTimestamp(at);
+    if (!parsedIso) {
+      throw new Error(`Invalid --at timestamp "${at}": expected valid ISO-8601 timestamp (YYYY-MM-DDTHH:MM:SSZ)`);
+    }
+    iso = parsedIso;
+  } else {
+    iso = new Date().toISOString();
+  }
+  const dir = resolveUserHome(homeDir);
+  fs.mkdirSync(dir, { recursive: true });
+  const statePath = path.join(dir, 'recap-state.json');
+  let state = { scopes: {} };
+  let recoveredFromCorrupt = false;
+  let backupPath = null;
+
+  if (fs.existsSync(statePath)) {
+    let valid = false;
+    try {
+      const existing = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+      if (isPlainObject(existing) && isPlainObject(existing.scopes)) {
+        state = { ...existing, scopes: { ...existing.scopes } };
+        valid = true;
+      }
+    } catch {
+      valid = false;
+    }
+    if (!valid) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      backupPath = path.join(dir, `recap-state.corrupt-${stamp}.json`);
+      fs.copyFileSync(statePath, backupPath);
+      recoveredFromCorrupt = true;
+      state = { scopes: {} };
+    }
+  }
+  state.scopes[cleanScope] = { lastRecapAt: iso };
+  fs.writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+  return {
+    scope: cleanScope,
+    lastRecapAt: iso,
+    statePath,
+    ...(recoveredFromCorrupt ? { recoveredFromCorrupt: true, backupPath } : {})
+  };
+}
 
 export function resolveUserHome(homeDir) {
   if (typeof homeDir === 'string' && homeDir.trim()) {
