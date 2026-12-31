@@ -10,7 +10,7 @@ The following upstream projects are acknowledged and attributed under their resp
 
 2. **pstack** (`poteto/pstack`)
    - License: MIT
-   - Usage: Organizing inspiration (Poteto's 7 Layers of Determinism, `no-prose`, `blast-radius`, `interrogate`, and concise workflow shortcuts implemented as self-contained YStack skills under `packs/shortcuts/`).
+   - Usage: Organizing inspiration (Poteto's 7 Layers of Determinism, `no-prose`, `blast-radius`, `interrogate`, and concise workflow shortcuts implemented as self-contained YStack skills under `packs/shortcuts/`). `packs/shortcuts/swarm` is adapted from pstack `swarm` (Copyright (c) 2026 Lauren Tan, MIT), rewritten for harness-native subagents.
 
 3. **emilkowalski/skills (`break-ui`)** (`emilkowalski/skills`)
    - License: MIT

@@ -38,7 +38,7 @@ If the user named a specific situation ("how do I sharpen a prompt?", "why did r
   ystack init --dir /path/to/repo
   ```
 - **Verify everything is healthy:** `ystack doctor --strict && ystack prune --dir . --strict`
-- Profiles: `elemental` (4 core skills, `821 B`), `visual` (+`visualize`), `knowledge` (+`visualize` + `ask-colleague`), `cli` (+11 shortcuts), `web` / `mobile` / `full`.
+- Profiles: `elemental` (4 core skills, `821 B`), `visual` (+`visualize`), `knowledge` (+`visualize` + `ask-colleague`), `cli` (+12 shortcuts), `web` / `mobile` / `full`.
 
 ## 4. Pick the Right Skill or CLI Command
 
@@ -47,6 +47,7 @@ Normally you do **not** need to type skill names — the 4 elemental core skills
 | You want to | Skill / Command | Example prompt to send |
 |---|---|---|
 | Run any task end-to-end with YStack rigor | `/ystack` or `orchestrate` | `/ystack <your raw idea or multi-topic task>` |
+| Cover many sources or slices in parallel and get one report | `/swarm` | `Use swarm: 6 workers, one slice each, every finding needs a link and a date.` |
 | Summarize recent shipped outcomes, active tracks, and items waiting on you | `/recap` | `/recap last 24h` or `总结最近做了什么` |
 | Tighten a vague prompt into Goal / Out-of-Scope / Done Means before coding | `/sharpen` | `Use sharpen on this request before coding: ...` |
 | Challenge the premise & get simpler industry framing | `/reframe` | `Use reframe — am I solving the wrong problem here?` |
@@ -66,6 +67,7 @@ Normally you do **not** need to type skill names — the 4 elemental core skills
 **Close calls:**
 - `/sharpen` tightens *how* you state the task and acceptance criteria; `/reframe` questions *whether* you are solving the right problem at all.
 - `/how` traces current runtime behavior; `/why` digs up historical rationale; `/teach` explains either one clearly from mental model to examples.
+- `/swarm` splits wide work across parallel workers; `/orchestrate` decides whether any worker is needed at all.
 - `/interrogate` tries to break your diff adversarially; `/blast-radius` proves callers *outside* your diff stay safe.
 
 ## 5. Fix a Run That Went Wrong

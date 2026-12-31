@@ -60,10 +60,11 @@ test('doctor --strict passes with 4 elemental core skills <= 260 B (< 1000 B tot
   assert.match(out, /- elemental: 4 skills, 821 B \/ 1000 B/);
   assert.match(out, /- visual: 5 skills, 1033 B \/ 2500 B/);
   assert.match(out, /- knowledge: 6 skills, 1245 B \/ 2500 B/);
-  assert.match(out, /- cli: 15 skills, 2782 B \/ 4000 B/);
-  assert.match(out, /- full: 18 skills,/);
+  assert.match(out, /- cli: 16 skills, 3003 B \/ 4000 B/);
+  assert.match(out, /- full: 19 skills,/);
   assert.match(out, /ask-colleague \[colleague-qa\]: 212 B/);
   assert.match(out, /recap \[shortcuts\]: 245 B/);
+  assert.match(out, /swarm \[shortcuts\]: 221 B/);
   assert.match(out, /ystack \[shortcuts\]: 199 B/);
   assert.match(out, /ystack-help \[shortcuts\]: 235 B/);
   assert.match(out, /visualize \[visual\]: 212 B/);
@@ -180,7 +181,7 @@ test('symlinked CLI executable runs help and rejects invalid command (P0-1) and 
 
     const helpRes = spawnSync(process.execPath, [linkPath, 'help'], { encoding: 'utf8' });
     assert.equal(helpRes.status, 0);
-    assert.match(helpRes.stdout, /ystack v2\.3\.0/);
+    assert.match(helpRes.stdout, /ystack v2\.4\.0/);
 
     const badRes = spawnSync(process.execPath, [linkPath, 'invalid'], { encoding: 'utf8' });
     assert.equal(badRes.status, 1);
@@ -300,12 +301,13 @@ test('sync supports elemental profile, preserves user-owned & alias skills, prun
     runCli(['sync', '--profile', 'visual', '--dest', dest]);
     assert.ok(!fs.existsSync(staleRef), 'stale removed reference file must be pruned on re-sync');
 
-    // CLI profile now has 15 skills (incl. ystack, ystack-help & recap) and 0 unfetched upstream overlays!
+    // CLI profile now has 16 skills (incl. ystack, ystack-help, recap & swarm) and 0 unfetched upstream overlays!
     const cliOut = runCli(['sync', '--profile', 'cli', '--dest', dest]);
-    assert.match(cliOut, /skills materialized: 15 \(unfetched upstream overlays using fallback: 0\)/);
+    assert.match(cliOut, /skills materialized: 16 \(unfetched upstream overlays using fallback: 0\)/);
     assert.ok(fs.existsSync(path.join(dest, 'active', 'ystack', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(dest, 'active', 'ystack-help', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(dest, 'active', 'recap', 'SKILL.md')));
+    assert.ok(fs.existsSync(path.join(dest, 'active', 'swarm', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(dest, 'active', 'recap', 'references', 'board-and-state.md')));
     assert.match(fs.readFileSync(path.join(dest, 'active', 'ystack-help', 'SKILL.md'), 'utf8'), /disable-model-invocation:\s*true/);
     assert.doesNotMatch(fs.readFileSync(path.join(dest, 'active', 'recap', 'SKILL.md'), 'utf8'), /disable-model-invocation/);
